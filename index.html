@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Свободное Окно — онлайн-запись в парикмахерскую</title>
+<meta name="description" content="Онлайн-запись в парикмахерскую и барбершоп. Выбирайте свободное окошко за 30 секунд — без звонков.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💈</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0e1014; --panel:#161a22; --panel2:#1c212c; --line:#262c38;
+    --text:#eceae4; --muted:#a2a8b3;
+    --accent:#ffb02e; --accent2:#ff8a3d; --ok:#3ecf8e; --err:#ff6b6b;
+    --radius:16px;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth;scroll-padding-top:90px}
+  body{background:var(--bg);color:var(--text);font-family:'Manrope',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.6;overflow-x:hidden}
+  img{max-width:100%}
+  a{color:inherit;text-decoration:none}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+  section{padding:84px 0}
+  h2{font-size:clamp(28px,4vw,40px);font-weight:800;letter-spacing:-.02em;margin-bottom:14px}
+  .sub{color:var(--muted);max-width:640px;margin-bottom:40px;font-size:17px}
+  .accent{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+
+  /* ── Шапка ───────────────────────────── */
+  header{position:sticky;top:0;z-index:50;background:rgba(14,16,20,.82);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);transition:box-shadow .3s}
+  header.scrolled{box-shadow:0 8px 30px rgba(0,0,0,.35)}
+  .nav{display:flex;align-items:center;justify-content:space-between;height:72px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:-.02em}
+  .logo .pole{width:12px;height:26px;border-radius:6px;background:repeating-linear-gradient(-45deg,#e63946 0 6px,#f1f1f1 6px 12px);box-shadow:0 0 0 1px rgba(255,255,255,.15)}
+  .menu{display:flex;gap:26px;font-size:15px;color:var(--muted);font-weight:600}
+  .menu a:hover{color:var(--text)}
+  .nav-cta{display:flex;align-items:center;gap:12px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 22px;border-radius:12px;font-weight:700;font-size:15px;border:none;cursor:pointer;font-family:inherit;transition:transform .15s,box-shadow .2s,opacity .2s}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#1a1206;box-shadow:0 6px 24px rgba(255,176,46,.25)}
+  .btn-primary:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(255,176,46,.35)}
+  .btn-ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+  .btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none!important;box-shadow:none!important}
+  .burger{display:none;background:none;border:1px solid var(--line);border-radius:10px;width:42px;height:42px;color:var(--text);font-size:20px;cursor:pointer}
+
+  /* ── Hero ────────────────────────────── */
+  .hero{position:relative;padding:110px 0 90px;overflow:hidden}
+  .hero::before{content:"";position:absolute;width:560px;height:560px;border-radius:50%;background:radial-gradient(circle,rgba(255,176,46,.16),transparent 65%);top:-180px;right:-140px;pointer-events:none}
+  .hero::after{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(255,138,61,.10),transparent 65%);bottom:-160px;left:-120px;pointer-events:none}
+  .hero-inner{position:relative;z-index:1;max-width:760px}
+  .badge{display:inline-flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);padding:8px 14px;border-radius:99px;font-size:13px;color:var(--muted);font-weight:600;margin-bottom:24px}
+  .badge .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(62,207,142,.15)}
+  .hero h1{font-size:clamp(34px,5.6vw,58px);font-weight:800;line-height:1.12;letter-spacing:-.03em;margin-bottom:20px}
+  .hero p.lead{color:var(--muted);font-size:18px;max-width:560px;margin-bottom:34px}
+  .hero-actions{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:48px}
+  .stats{display:flex;gap:40px;flex-wrap:wrap}
+  .stat b{font-size:26px;font-weight:800;display:block}
+  .stat span{color:var(--muted);font-size:13px}
+
+  /* ── Карточки / сетки ────────────────── */
+  .grid{display:grid;gap:18px}
+  .grid-3{grid-template-columns:repeat(3,1fr)}
+  .grid-4{grid-template-columns:repeat(4,1fr)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:26px;transition:transform .2s,border-color .2s}
+  .card:hover{transform:translateY(-4px);border-color:#3a4252}
+  .card .ico{font-size:26px;margin-bottom:14px;display:block}
+  .card h3{font-size:17px;margin-bottom:8px}
+  .card p{color:var(--muted);font-size:14.5px}
+
+  /* ── Виджет записи ───────────────────── */
+  .booking-card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:32px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+  .bk-step{margin-bottom:28px}
+  .bk-step h4{font-size:15px;margin-bottom:14px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+  .bk-step h4 b{color:var(--accent)}
+  .opts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .opts.masters{grid-template-columns:repeat(4,1fr)}
+  .opt{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:13px 15px;text-align:left;cursor:pointer;color:var(--text);font-family:inherit;font-size:14.5px;font-weight:600;transition:all .15s;line-height:1.35}
+  .opt small{display:block;color:var(--muted);font-weight:500;font-size:12px;margin-top:3px}
+  .opt:hover{border-color:#3a4252}
+  .opt.active{border-color:var(--accent);background:rgba(255,176,46,.08);box-shadow:0 0 0 1px var(--accent)}
+  .opt.active small{color:var(--accent)}
+  .dates{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+  .date-chip{flex:0 0 auto;min-width:74px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 8px;cursor:pointer;color:var(--text);font-family:inherit;text-align:center;transition:all .15s}
+  .date-chip b{display:block;font-size:14px}
+  .date-chip span{font-size:11.5px;color:var(--muted);text-transform:capitalize}
+  .date-chip.active{border-color:var(--accent);background:rgba(255,176,46,.08)}
+  .slots{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+  .slot{padding:10px 4px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-family:inherit;font-weight:600;font-size:14px;cursor:pointer;transition:all .15s}
+  .slot:hover{border-color:var(--accent)}
+  .slot.active{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#1a1206;border-color:transparent}
+  .slot.busy{opacity:.35;cursor:not-allowed;text-decoration:line-through}
+  .hint{font-size:13px;color:var(--muted);margin-top:10px}
+  .bk-form{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end}
+  .field label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:6px;font-weight:600}
+  .field input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--text);font-family:inherit;font-size:15px;outline:none;transition:border-color .15s}
+  .field input:focus{border-color:var(--accent)}
+  .bk-footer{margin-top:26px;padding-top:22px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+  .bk-summary{color:var(--muted);font-size:14.5px}
+  .bk-summary b{color:var(--text)}
+  .bk-success{text-align:center;padding:30px 10px}
+  .bk-success .big{font-size:52px;margin-bottom:12px}
+  .bk-success h3{font-size:24px;margin-bottom:10px}
+  .bk-success p{color:var(--muted);max-width:440px;margin:0 auto 22px}
+  .success-details{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:16px 26px;margin-bottom:24px;font-size:15px;text-align:left}
+  .success-details div{padding:4px 0}
+  .success-details b{color:var(--accent)}
+
+  /* ── Прайс ───────────────────────────── */
+  .price-cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .price-group{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:26px}
+  .price-group h3{margin-bottom:18px;font-size:18px}
+  .price-row{display:flex;align-items:baseline;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line)}
+  .price-row:last-child{border-bottom:none}
+  .price-row .name{font-weight:600;font-size:15px}
+  .price-row .dots{flex:1;border-bottom:1px dotted #3a4252;transform:translateY(-4px)}
+  .price-row .meta{color:var(--muted);font-size:13px;white-space:nowrap}
+  .price-row .val{font-weight:800;color:var(--accent);white-space:nowrap}
+
+  /* ── Мастера ─────────────────────────── */
+  .master-card{text-align:center}
+  .master-card .ava{width:84px;height:84px;border-radius:50%;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:34px;background:var(--panel2);border:1px solid var(--line)}
+  .master-card .role{color:var(--accent);font-size:13px;font-weight:700;margin-top:4px}
+
+  /* ── Отзывы ──────────────────────────── */
+  .stars{color:var(--accent);letter-spacing:2px;margin-bottom:10px}
+  .review .who{margin-top:14px;font-size:13.5px;color:var(--muted)}
+  .review .who b{color:var(--text)}
+
+  /* ── FAQ ─────────────────────────────── */
+  .faq{max-width:760px}
+  details{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:12px;overflow:hidden}
+  summary{cursor:pointer;padding:18px 22px;font-weight:700;font-size:15.5px;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:14px}
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"+";color:var(--accent);font-size:22px;font-weight:400;transition:transform .2s}
+  details[open] summary::after{transform:rotate(45deg)}
+  details p{padding:0 22px 18px;color:var(--muted);font-size:14.5px}
+
+  /* ── Контакты ────────────────────────── */
+  .contact-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:stretch}
+  .contact-list div{padding:12px 0;border-bottom:1px dashed var(--line);display:flex;gap:12px;align-items:flex-start}
+  .contact-list div:last-child{border:none}
+  .contact-list .ico{font-size:18px}
+  .map{background:linear-gradient(135deg,var(--panel2),#232a37);border:1px solid var(--line);border-radius:var(--radius);display:flex;align-items:center;justify-content:center;min-height:280px;color:var(--muted);font-size:15px;text-align:center;padding:20px}
+  .map .pin{font-size:44px;display:block;margin-bottom:10px}
+
+  footer{border-top:1px solid var(--line);padding:36px 0;color:var(--muted);font-size:14px}
+  .foot{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:center}
+
+  /* ── Модалка ─────────────────────────── */
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:100;padding:20px}
+  .overlay.show{display:flex}
+  .modal{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:30px;max-width:420px;width:100%;text-align:center}
+  .modal h3{margin-bottom:8px}
+  .modal .m-details{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px;margin:16px 0;font-size:14.5px;text-align:left}
+  .modal-actions{display:flex;gap:10px;justify-content:center;margin-top:8px}
+
+  /* ── Анимации появления ──────────────── */
+  .reveal{opacity:0;transform:translateY(18px);transition:opacity .6s,transform .6s}
+  .reveal.in{opacity:1;transform:none}
+  @media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}}
+
+  /* ── Адаптив ─────────────────────────── */
+  @media(max-width:900px){
+    .grid-3,.grid-4{grid-template-columns:repeat(2,1fr)}
+    .price-cols,.contact-grid{grid-template-columns:1fr}
+    .opts{grid-template-columns:repeat(2,1fr)}
+    .opts.masters{grid-template-columns:repeat(2,1fr)}
+    .slots{grid-template-columns:repeat(4,1fr)}
+    .bk-form{grid-template-columns:1fr}
+    .menu{display:none;position:absolute;top:72px;left:0;right:0;background:var(--bg);border-bottom:1px solid var(--line);flex-direction:column;padding:20px;gap:16px}
+    .menu.open{display:flex}
+    .burger{display:block}
+    .nav-cta .btn{display:none}
+  }
+  @media(max-width:560px){
+    section{padding:60px 0}
+    .grid-3,.grid-4{grid-template-columns:1fr}
+    .slots{grid-template-columns:repeat(3,1fr)}
+    .booking-card{padding:20px}
+    .stats{gap:24px}
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════ ШАПКА ═══════════ -->
+<header id="header">
+  <div class="wrap nav">
+    <a class="logo" href="#top"><span class="pole"></span> Свободное&nbsp;Окно</a>
+    <nav class="menu" id="menu">
+      <a href="#booking">Запись онлайн</a>
+      <a href="#prices">Прайс</a>
+      <a href="#about">Почему мы</a>
+      <a href="#masters">Мастера</a>
+      <a href="#reviews">Отзывы</a>
+      <a href="#faq">Вопросы</a>
+      <a href="#contacts">Контакты</a>
+    </nav>
+    <div class="nav-cta">
+      <a href="tel:+79001234567" class="btn btn-ghost">+7 900 123-45-67</a>
+      <a href="#booking" class="btn btn-primary">Записаться</a>
+      <button class="burger" id="burger" aria-label="Меню">☰</button>
+    </div>
+  </div>
+</header>
+
+<!-- ═══════════ HERO ═══════════ -->
+<section class="hero" id="top">
+  <div class="wrap hero-inner">
+    <div class="badge"><span class="dot"></span> Сегодня есть 12 свободных окошек</div>
+    <h1>Запись в парикмахерскую — <span class="accent">за 30 секунд, без звонков</span></h1>
+    <p class="lead">Выбирайте услугу, мастера и свободное окошко прямо на сайте. Подтверждение придёт в SMS, а напоминание — за день до визита.</p>
+    <div class="hero-actions">
+      <a href="#booking" class="btn btn-primary">Выбрать свободное окошко →</a>
+      <a href="#prices" class="btn btn-ghost">Смотреть прайс</a>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>6</b><span>мастеров в команде</span></div>
+      <div class="stat"><b>4.9 ★</b><span>средняя оценка</span></div>
+      <div class="stat"><b>1 200+</b><span>записей за месяц</span></div>
+      <div class="stat"><b>7:00–21:00</b><span>ежедневно</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ ОНЛАЙН-ЗАПИСЬ (ДЕМО-ВИДЖЕТ) ═══════════ -->
+<section id="booking">
+  <div class="wrap">
+    <h2 class="reveal">Онлайн-запись</h2>
+    <p class="sub reveal">Всего 4 шага. Серые окошки уже заняты, жёлтым подсвечивается выбранное время.</p>
+
+    <div class="booking-card reveal" id="bk">
+      <!-- Шаг 1: услуга -->
+      <div class="bk-step">
+        <h4><b>1</b> · Выберите услугу</h4>
+        <div class="opts" id="service-list"></div>
+      </div>
+      <!-- Шаг 2: мастер -->
+      <div class="bk-step">
+        <h4><b>2</b> · Выберите мастера</h4>
+        <div class="opts masters" id="master-list"></div>
+      </div>
+      <!-- Шаг 3: дата -->
+      <div class="bk-step">
+        <h4><b>3</b> · Выберите дату</h4>
+        <div class="dates" id="date-list"></div>
+      </div>
+      <!-- Шаг 4: время -->
+      <div class="bk-step">
+        <h4><b>4</b> · Свободные окошки</h4>
+        <div class="slots" id="slot-list"></div>
+        <div class="hint">Время указано для выбранной даты. Длительность услуги: <span id="dur-hint">—</span></div>
+      </div>
+      <!-- Шаг 5: контакты -->
+      <div class="bk-step" id="form-block">
+        <h4><b>5</b> · Ваши данные</h4>
+        <div class="bk-form">
+          <div class="field">
+            <label for="bk-name">Имя</label>
+            <input id="bk-name" type="text" placeholder="Как к вам обращаться?">
+          </div>
+          <div class="field">
+            <label for="bk-phone">Телефон</label>
+            <input id="bk-phone" type="tel" placeholder="+7 (___) ___-__-__">
+          </div>
+          <button class="btn btn-primary" id="bk-submit" disabled>Записаться</button>
+        </div>
+        <div class="hint">Нажимая «Записаться», вы соглашаетесь на обработку персональных данных.</div>
+      </div>
+      <!-- Итог -->
+      <div class="bk-footer">
+        <div class="bk-summary" id="bk-summary">Выберите услугу, мастера и время ↓</div>
+      </div>
+      <!-- Успех -->
+      <div class="bk-success" id="bk-success" style="display:none">
+        <div class="big">🎉</div>
+        <h3>Вы записаны!</h3>
+        <div class="success-details" id="success-details"></div>
+        <p>Мы отправим SMS-подтверждение, а за день до визита — напоминание. Если планы изменятся, отменить запись можно по ссылке из SMS.</p>
+        <button class="btn btn-ghost" id="bk-reset">Записаться ещё раз</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ ПРАЙС ═══════════ -->
+<section id="prices" style="padding-top:0">
+  <div class="wrap">
+    <h2 class="reveal">Прайс-лист</h2>
+    <p class="sub reveal">Цены финальные — без скрытых доплат. Точная стоимость фиксируется при онлайн-записи.</p>
+    <div class="price-cols">
+      <div class="price-group reveal">
+        <h3>✂️ Стрижки</h3>
+        <div class="price-row"><span class="name">Женская стрижка</span><span class="dots"></span><span class="meta">60 мин</span><span class="val">1 500 ₽</span></div>
+        <div class="price-row"><span class="name">Мужская стрижка</span><span class="dots"></span><span class="meta">45 мин</span><span class="val">800 ₽</span></div>
+        <div class="price-row"><span class="name">Детская стрижка (до 12 лет)</span><span class="dots"></span><span class="meta">30 мин</span><span class="val">600 ₽</span></div>
+        <div class="price-row"><span class="name">Стрижка машинкой / одна длина</span><span class="dots"></span><span class="meta">25 мин</span><span class="val">500 ₽</span></div>
+        <div class="price-row"><span class="name">Оформление бороды</span><span class="dots"></span><span class="meta">30 мин</span><span class="val">600 ₽</span></div>
+        <div class="price-row"><span class="name">Бритьё опасной бритвой</span><span class="dots"></span><span class="meta">30 мин</span><span class="val">700 ₽</span></div>
+      </div>
+      <div class="price-group reveal">
+        <h3>🎨 Окрашивание и уход</h3>
+        <div class="price-row"><span class="name">Окрашивание в один тон</span><span class="dots"></span><span class="meta">120 мин</span><span class="val">3 500 ₽</span></div>
+        <div class="price-row"><span class="name">Мелирование / аэртейч</span><span class="dots"></span><span class="meta">180 мин</span><span class="val">от 4 500 ₽</span></div>
+        <div class="price-row"><span class="name">Тонирование</span><span class="dots"></span><span class="meta">60 мин</span><span class="val">2 500 ₽</span></div>
+        <div class="price-row"><span class="name">Кератиновое выпрямление</span><span class="dots"></span><span class="meta">180 мин</span><span class="val">от 5 000 ₽</span></div>
+        <div class="price-row"><span class="name">Укладка / сушка</span><span class="dots"></span><span class="meta">40 мин</span><span class="val">1 000 ₽</span></div>
+        <div class="price-row"><span class="name">Уход для волос (маска, ботокс)</span><span class="dots"></span><span class="meta">30 мин</span><span class="val">от 1 200 ₽</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ ПРЕИМУЩЕСТВА ═══════════ -->
+<section id="about" style="padding-top:0">
+  <div class="wrap">
+    <h2 class="reveal">Почему записываются к нам</h2>
+    <p class="sub reveal">Никаких «перезвоните позже» и очередей по субботам.</p>
+    <div class="grid grid-3">
+      <div class="card reveal"><span class="ico">⚡</span><h3>Запись за 30 секунд</h3><p>Виджет на сайте и в соцсетях. Вы видите только реально свободные окошки — обмануть времени нельзя.</p></div>
+      <div class="card reveal"><span class="ico">🔔</span><h3>SMS-напоминания</h3><p>Подтверждение сразу после записи и напоминание за 24 часа. Больше никаких пропущенных визитов.</p></div>
+      <div class="card reveal"><span class="ico">🕐</span><h3>Работаем с 7:00</h3><p>Успеете привести ребёнка перед школой или постричься перед работой. До 21:00 — тоже принимаем.</p></div>
+      <div class="card reveal"><span class="ico">👤</span><h3>Свой мастер</h3><p>Записывайтесь к любимому мастеру — система запомнит предпочтения и прежние стрижки.</p></div>
+      <div class="card reveal"><span class="ico">💳</span><h3>Оплата на месте</h3><p>Карта, наличные, СБП. Стоимость фиксируется в записи и не меняется в кресле.</p></div>
+      <div class="card reveal"><span class="ico">☕</span><h3>Если опаздываете</h3><p>Окошко держим 10 минут. Опоздали сильнее — легко перенести в один клик из SMS.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ МАСТЕРА ═══════════ -->
+<section id="masters" style="padding-top:0">
+  <div class="wrap">
+    <h2 class="reveal">Наши мастера</h2>
+    <p class="sub reveal">Каждый — практикующий специалист со стажем от 5 лет.</p>
+    <div class="grid grid-4">
+      <div class="card master-card reveal"><div class="ava">👩‍🦰</div><h3>Анна</h3><div class="role">Топ-стилист · 12 лет</div><p class="hint">Сложные стрижки и изменения образа</p></div>
+      <div class="card master-card reveal"><div class="ava">👩</div><h3>Мария</h3><div class="role">Колорист · 8 лет</div><p class="hint">Окрашивание, блонд, аэртейч</p></div>
+      <div class="card master-card reveal"><div class="ava">🧔</div><h3>Дмитрий</h3><div class="role">Барбер · 7 лет</div><p class="hint">Мужские стрижки, борода, бритьё</p></div>
+      <div class="card master-card reveal"><div class="ava">👩‍🦱</div><h3>Ольга</h3><div class="role">Универсал · 6 лет</div><p class="hint">Стрижки, укладки, уход</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ ОТЗЫВЫ ═══════════ -->
+<section id="reviews" style="padding-top:0">
+  <div class="wrap">
+    <h2 class="reveal">Отзывы клиентов</h2>
+    <p class="sub reveal">4.9 из 5 — по оценкам после визита в SMS.</p>
+    <div class="grid grid-3">
+      <div class="card review reveal"><div class="stars">★★★★★</div><p>«Записалась в 23:00 на следующее утро — окошко нашлось сразу. Пришла, всё по времени, Анна как всегда волшебница.»</p><div class="who"><b>Ирина К.</b> · стрижка + укладка</div></div>
+      <div class="card review reveal"><div class="stars">★★★★★</div><p>«Хожу к Дмитрию второй год. Запись онлайн — это космос: не нужно звонить и уговаривать «найдите время».»</p><div class="who"><b>Сергей М.</b> · барберинг</div></div>
+      <div class="card review reveal"><div class="stars">★★★★★</div><p>«Красила сложный блонд, всё рассчитали заранее — и по времени, и по цене. Напоминание пришло вовремя, ничего не забыла.»</p><div class="who"><b>Алина В.</b> · окрашивание</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ FAQ ═══════════ -->
+<section id="faq" style="padding-top:0">
+  <div class="wrap">
+    <h2 class="reveal">Частые вопросы</h2>
+    <p class="sub reveal">Не нашли ответ — позвоните: +7 900 123-45-67.</p>
+    <div class="faq">
+      <details class="reveal"><summary>Можно ли перенести или отменить запись?</summary><p>Да, бесплатно и в любой момент — по ссылке в SMS-подтверждении или по телефону. Просим только предупредить минимум за 2 часа, чтобы окошко досталось другому клиенту.</p></details>
+      <details class="reveal"><summary>Как понять, сколько займёт услуга?</summary><p>Длительность указана рядом с каждой услугой в прайсе и в виджете записи. Система не даст записаться в окошко, если времени не хватит.</p></details>
+      <details class="reveal"><summary>Записывать ли ребёнка к конкретному мастеру?</summary><p>Да, в виджете можно выбрать мастера. Для детских стрижек рекомендуем Ольгу — она работает с детьми от 3 лет.</p></details>
+      <details class="reveal"><summary>Что делать, если я опаздываю?</summary><p>Мы держим окошко 10 минут. Если опоздание больше — позвоните или перенесите запись из SMS, мы подберём ближайшее свободное время.</p></details>
+      <details class="reveal"><summary>Нужна ли предоплата?</summary><p>Нет, оплата на месте после услуги. При двух подряд неявках без предупреждения система может попросить предоплату для новых записей.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ КОНТАКТЫ ═══════════ -->
+<section id="contacts" style="padding-top:0">
+  <div class="wrap">
+    <h2 class="reveal">Контакты</h2>
+    <p class="sub reveal">Ждём вас каждый день с 7:00 до 21:00.</p>
+    <div class="contact-grid">
+      <div class="card contact-list reveal">
+        <div><span class="ico">📍</span><span>г. Москва, ул. Примерная, д. 10, 1 этаж<br><small style="color:var(--muted)">5 минут от метро «Примерная»</small></span></div>
+        <div><span class="ico">📞</span><a href="tel:+79001234567"><b>+7 900 123-45-67</b> — звонок или WhatsApp</a></div>
+        <div><span class="ico">🕐</span><span>Ежедневно: 7:00 — 21:00, без выходных</span></div>
+        <div><span class="ico">✉️</span><a href="mailto:hello@svobodnoe-okno.ru">hello@svobodnoe-okno.ru</a></div>
+      </div>
+      <div class="map reveal"><div><span class="pin">📍</span>Здесь будет карта<br>(Яндекс.Карты подключим при публикации)</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ ПОДВАЛ ═══════════ -->
+<footer>
+  <div class="wrap foot">
+    <div>© 2025 «Свободное Окно» — парикмахерская и барбершоп</div>
+    <div><a href="#top">Наверх ↑</a> · Демо-версия сайта (не опубликована)</div>
+  </div>
+</footer>
+
+<!-- ═══════════ МОДАЛКА ПОДТВЕРЖДЕНИЯ ═══════════ -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h3>Проверьте запись</h3>
+    <div class="m-details" id="modal-details"></div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" id="modal-ok">Подтвердить</button>
+      <button class="btn btn-ghost" id="modal-cancel">Изменить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ────────── Данные (легко менять под себя) ────────── */
+const SERVICES = [
+  {id:'cut-w', name:'Женская стрижка',   price:1500, dur:60},
+  {id:'cut-m', name:'Мужская стрижка',   price:800,  dur:45},
+  {id:'color', name:'Окрашивание',       price:3500, dur:120},
+  {id:'style', name:'Укладка / сушка',   price:1000, dur:40},
+  {id:'shave', name:'Бритьё и борода',   price:700,  dur:30},
+  {id:'care',  name:'Уход для волос',    price:1200, dur:30},
+];
+const MASTERS = [
+  {id:'anna',   name:'Анна'},
+  {id:'maria',  name:'Мария'},
+  {id:'dmitry', name:'Дмитрий'},
+  {id:'any',    name:'Любой мастер'},
+];
+const SLOTS = ['09:00','10:00','10:45','11:30','12:15','13:00','14:00','14:45','15:30','16:15','17:00','18:00','18:45','19:30','20:15'];
+
+/* ────────── Состояние ────────── */
+const state = {service:null, master:null, date:null, slot:null};
+const $ = id => document.getElementById(id);
+const fmtMoney = n => n.toLocaleString('ru-RU') + ' ₽';
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function hash(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return Math.abs(h);}
+
+/* Демо-логика занятости окошек (при публикации заменяется данными с сервера) */
+function isBusy(masterId, dateStr, slot){
+  const p = masterId==='any' ? 1 : 3;           // «любой мастер» — свободнее
+  return hash(`${dateStr}|${slot}|${masterId}`) % 10 < p;
+}
+
+/* ────────── Рендер шагов ────────── */
+function renderServices(){
+  $('service-list').innerHTML = SERVICES.map(s =>
+    `<button class="opt" data-id="${s.id}">${s.name}<small>${fmtMoney(s.price)} · ${s.dur} мин</small></button>`).join('');
+}
+function renderMasters(){
+  $('master-list').innerHTML = MASTERS.map(m =>
+    `<button class="opt" data-id="${m.id}">${m.name}<small>${m.id==='any'?'подберём свободного':'по записи'}</small></button>`).join('');
+}
+function renderDates(){
+  const list = [...Array(7)].map((_,i)=>{
+    const d=new Date(); d.setDate(d.getDate()+i);
+    const label = i===0?'Сегодня':i===1?'Завтра':d.toLocaleDateString('ru-RU',{weekday:'short'});
+    return {d, label, day:d.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})};
+  });
+  $('date-list').innerHTML = list.map(x =>
+    `<button class="date-chip" data-iso="${iso(x.d)}"><span>${x.label}</span><b>${x.day}</b></button>`).join('');
+}
+function renderSlots(){
+  const box = $('slot-list');
+  if(!state.master || !state.date){
+    box.innerHTML = '<div class="hint" style="grid-column:1/-1">Сначала выберите мастера и дату ↑</div>';
+    return;
+  }
+  box.innerHTML = SLOTS.map(t=>{
+    const busy = isBusy(state.master.id, state.date, t);
+    return `<button class="slot${busy?' busy':''}" data-t="${t}" ${busy?'disabled':''}>${t}</button>`;
+  }).join('');
+}
+function renderSummary(){
+  const el = $('bk-summary'), btn = $('bk-submit');
+  if(state.service && state.master && state.date && state.slot){
+    const d = new Date(state.date+'T00:00:00');
+    el.innerHTML = `<b>${state.service.name}</b> · ${state.master.name} · <b>${d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}, ${state.slot}</b> · <b>${fmtMoney(state.service.price)}</b>`;
+    btn.disabled = false;
+  } else {
+    el.textContent = 'Выберите услугу, мастера и время ↓';
+    btn.disabled = true;
+  }
+}
+
+/* ────────── Клики ────────── */
+function bindList(listId, key, after){
+  $(listId).addEventListener('click', e=>{
+    const b = e.target.closest('[data-id]'); if(!b) return;
+    $(listId).querySelectorAll('.opt').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    state[key] = key==='service' ? SERVICES.find(s=>s.id===b.dataset.id) : MASTERS.find(m=>m.id===b.dataset.id);
+    if(key==='service') $('dur-hint').textContent = state.service.dur+' мин';
+    if(key==='master'){ state.slot=null; $('slot-list').querySelectorAll('.slot').forEach(x=>x.classList.remove('active')); }
+    after && after(); renderSummary();
+  });
+}
+bindList('service-list','service');
+bindList('master-list','master');
+
+ $('date-list').addEventListener('click', e=>{
+  const b = e.target.closest('[data-iso]'); if(!b) return;
+  $('date-list').querySelectorAll('.date-chip').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  state.date = b.dataset.iso; state.slot = null;
+  $('slot-list').querySelectorAll('.slot').forEach(x=>x.classList.remove('active'));
+  renderSlots(); renderSummary();
+});
+ $('slot-list').addEventListener('click', e=>{
+  const b = e.target.closest('.slot'); if(!b || b.classList.contains('busy')) return;
+  $('slot-list').querySelectorAll('.slot').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  state.slot = b.dataset.t; renderSummary();
+});
+
+/* ────────── Подтверждение ────────── */
+const overlay = $('overlay');
+ $('bk-submit').addEventListener('click', ()=>{
+  const name = $('bk-name').value.trim();
+  const digits = $('bk-phone').value.replace(/\D/g,'');
+  if(name.length < 2){ $('bk-name').focus(); $('bk-name').style.borderColor='var(--err)'; return; }
+  $('bk-name').style.borderColor='';
+  if(digits.length < 10){ $('bk-phone').focus(); $('bk-phone').style.borderColor='var(--err)'; return; }
+  $('bk-phone').style.borderColor='';
+  const d = new Date(state.date+'T00:00:00');
+  $('modal-details').innerHTML =
+    `<b>${state.service.name}</b> — ${fmtMoney(state.service.price)}<br>`+
+    `${d.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})}, <b>${state.slot}</b><br>`+
+    `Мастер: ${state.master.name}<br>Клиент: ${name}, +${digits.slice(-10)}`;
+  overlay.classList.add('show');
+});
+ $('modal-cancel').addEventListener('click', ()=>overlay.classList.remove('show'));
+overlay.addEventListener('click', e=>{ if(e.target===overlay) overlay.classList.remove('show'); });
+
+ $('modal-ok').addEventListener('click', ()=>{
+  overlay.classList.remove('show');
+  const d = new Date(state.date+'T00:00:00');
+  const num = 'СО-' + String(hash(iso(new Date())+state.slot+state.master.id)%9000+1000);
+  $('success-details').innerHTML =
+    `<div>Запись №<b>${num}</b></div>`+
+    `<div><b>${state.service.name}</b> — ${fmtMoney(state.service.price)}</div>`+
+    `<div>${d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}, ${state.slot} · ${state.master.name}</div>`;
+  $('bk').querySelectorAll('.bk-step, .bk-footer').forEach(x=>x.style.display='none');
+  $('bk-success').style.display='block';
+  $('bk-success').scrollIntoView({behavior:'smooth', block:'center'});
+});
+ $('bk-reset').addEventListener('click', ()=>{
+  Object.keys(state).forEach(k=>state[k]=null);
+  $('bk-name').value=''; $('bk-phone').value='';
+  $('bk').querySelectorAll('.bk-step, .bk-footer').forEach(x=>x.style.display='');
+  $('bk-success').style.display='none';
+  document.querySelectorAll('.opt,.date-chip,.slot').forEach(x=>x.classList.remove('active'));
+  $('dur-hint').textContent='—';
+  renderSlots(); renderSummary();
+  $('bk').scrollIntoView({behavior:'smooth', block:'start'});
+});
+
+/* ────────── Шапка, меню, анимации ────────── */
+const header = $('header');
+addEventListener('scroll', ()=>header.classList.toggle('scrolled', scrollY>10), {passive:true});
+ $('burger').addEventListener('click', ()=>$('menu').classList.toggle('open'));
+ $('menu').addEventListener('click', e=>{ if(e.target.tagName==='A') $('menu').classList.remove('open'); });
+
+const io = new IntersectionObserver(es=>es.forEach(x=>{ if(x.isIntersecting){x.target.classList.add('in'); io.unobserve(x.target);} }),{threshold:.12});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+
+/* ────────── Старт ────────── */
+renderServices(); renderMasters(); renderDates(); renderSlots(); renderSummary();
+</script>
+</body>
+</html>
