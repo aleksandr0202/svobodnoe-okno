@@ -212,7 +212,8 @@ async function onSubmit() {
   const name = nameEl.value.trim();
   const phone = phoneEl.value.trim();
   const digits = phone.replace(/\D/g, '');
-  const comment = ($('bk-comment') || {}).value ? $('bk-comment').value.trim() : '';
+  const commentEl = $('bk-comment');
+  const comment = commentEl && commentEl.value ? commentEl.value.trim() : '';
 
   let bad = false;
   if (name.length < 2) { nameEl.classList.add('bad'); bad = true; }
@@ -260,7 +261,7 @@ async function onSubmit() {
       if (state.master.id === 'any') {
         REAL_MASTERS.forEach(m => busySet.add(key(state.date, state.slot, m)));
       }
-      showSuccess(data.id);
+      showSuccess(data.id, data.master);
     } else if (data && data.error === 'SLOT_BUSY') {
       busySet.add(key(state.date, state.slot, state.master.id));
       state.slot = null;
@@ -281,12 +282,18 @@ async function onSubmit() {
   }
 }
 
-function showSuccess(bookingId) {
+function showSuccess(bookingId, assignedMaster) {
   const d = new Date(state.date + 'T00:00:00');
+  /* при выборе «Любой мастер» сервер сам назначает свободного — показываем его */
+  let masterName = state.master.name;
+  if (state.master.id === 'any' && assignedMaster) {
+    const found = MASTERS.find(m => m.id === assignedMaster);
+    if (found) masterName = found.name;
+  }
   $('success-details').innerHTML =
     `<div>Запись №<b>${esc(bookingId || '—')}</b></div>` +
     `<div><b>${esc(state.service.name)}</b> — ${fmtMoney(state.service.price)}</div>` +
-    `<div>${d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}, ${esc(state.slot)} · ${esc(state.master.name)}</div>` +
+    `<div>${d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}, ${esc(state.slot)} · ${esc(masterName)}</div>` +
     `<div>Ждём вас по адресу: г. Москва, ул. Примерная, д. 10</div>`;
   $('bk').querySelectorAll('.bk-step, .bk-footer').forEach(x => x.style.display = 'none');
   const msgBox = $('bk-msg');
@@ -329,6 +336,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initChrome();
   if ($('bk')) {
     renderServices(); renderMasters(); renderDates(); renderSlots(); renderSummary();
+    bindBooking();
     if (GAS_READY) loadBusy(); else { busyLoaded = true; busyError = true; renderSlots(); }
   }
 });
