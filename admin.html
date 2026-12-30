@@ -78,7 +78,11 @@
 <script src="config.js"></script>
 <script>
 /* Админ-просмотр. PIN не хранится в коде: вводится владельцем и передаётся в запросе к Apps Script.
-   Данные приходят только при правильном PIN — сервер проверяет его и без него отдаёт лишь занятые слоты. */
+   Данные приходят только при правильном PIN — сервер проверяет его и без него отдаёт лишь занятые слоты.
+
+   Как читаем данные: сначала обычным fetch (Apps Script отдаёт Access-Control-Allow-Origin: *),
+   если браузер не дал — пробуем JSONP через <script>. Так работает и там, где script-тег
+   блокируется расширениями, и там, где режет CORS. */
 
 (function () {
   const CFG = window.APP_CONFIG || {};
@@ -87,32 +91,68 @@
 
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const MASTER_NAMES = {anna:'Анна', maria:'Мария', dmitry:'Дмитрий', any:'Любой мастер'};
+  const MASTER_NAMES = {anna:'Анна', maria:'Мария', dmitry:'Дмитрий', olga:'Ольга', any:'Любой мастер'};
 
   let token = '';
   let bookings = [];
   let tab = 'all';
 
-  /* JSONP-запрос к Apps Script (обходит CORS при чтении) */
-  function jsonp(params, cb, fail) {
-    const name = '__admCb_' + Math.random().toString(36).slice(2);
-    const q = Object.keys(params).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(params[k])).join('&');
-    let done = false;
-    const timer = setTimeout(() => finish(null, 'Сервер не ответил (таймаут).'), 15000);
-    function finish(data, err) {
-      if (done) return; done = true;
-      clearTimeout(timer);
-      delete window[name];
-      const s = document.getElementById(name + '_s'); if (s) s.remove();
-      if (data && data.ok) cb(data); else fail(err || (data && data.message) || 'Ошибка сервера');
-    }
-    window[name] = data => finish(data);
-    const s = document.createElement('script');
-    s.id = name + '_s';
-    s.src = GAS + (GAS.indexOf('?') === -1 ? '?' : '&') + q + '&callback=' + name;
-    s.onerror = () => finish(null, 'Не удалось связаться с сервером. Проверьте интернет или адрес в config.js.');
-    document.body.appendChild(s);
+  /* ── Транспорт ───────────────────────────────────────────── */
+
+  function buildUrl(params) {
+    const q = Object.keys(params)
+      .map(k => encodeURIComponent(k) + '=' + encodeURIComponent(params[k]))
+      .join('&');
+    return GAS + (GAS.indexOf('?') === -1 ? '?' : '&') + q;
   }
+
+  /* 1) fetch: без preflight (GET, без своих заголовков) */
+  function fetchJson(params) {
+    return fetch(buildUrl(params), { method: 'GET', cache: 'no-store', redirect: 'follow' })
+      .then(res => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.text();
+      })
+      .then(text => {
+        try { return JSON.parse(text); }
+        catch (e) { throw new Error('сервер вернул не JSON'); }
+      });
+  }
+
+  /* 2) запасной путь: JSONP через <script> */
+  function jsonpJson(params) {
+    return new Promise((resolve, reject) => {
+      const name = '__admCb_' + Math.random().toString(36).slice(2);
+      let done = false;
+      const timer = setTimeout(() => finish(null, 'Сервер не ответил (таймаут).'), 20000);
+      function finish(data, err) {
+        if (done) return; done = true;
+        clearTimeout(timer);
+        try { delete window[name]; } catch (e) {}
+        const s = document.getElementById(name + '_s');
+        if (s) s.remove();
+        if (err) reject(new Error(err)); else resolve(data);
+      }
+      window[name] = data => finish(data);
+      const s = document.createElement('script');
+      s.id = name + '_s';
+      s.src = buildUrl(params) + '&callback=' + name;
+      s.onerror = () => finish(null, 'не удалось загрузить скрипт с script.google.com');
+      document.body.appendChild(s);
+    });
+  }
+
+  /* Итог: fetch, при сбое — JSONP, при сбое обоих — понятная ошибка */
+  function apiGet(params) {
+    return fetchJson(params).catch(firstErr => {
+      return jsonpJson(params).catch(() => {
+        throw new Error(String(firstErr.message || firstErr) +
+          '; запасной способ тоже не сработал');
+      });
+    });
+  }
+
+  /* ── Экран ───────────────────────────────────────────────── */
 
   function showLoginError(text) {
     const m = $('login-msg');
@@ -141,18 +181,22 @@
     return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   }
 
+  function applyData(data) {
+    bookings = data.bookings || [];
+    renderStats();
+    renderTable();
+    $('updated').textContent = 'Обновлено: ' + new Date().toLocaleTimeString('ru-RU') + (data.timezone ? ' · ' + data.timezone : '');
+  }
+
   function load() {
     clearErr();
     $('table-holder').innerHTML = '<div class="loading">Загружаем записи…</div>';
-    jsonp({ action: 'admin', token: token }, data => {
-      bookings = data.bookings || [];
-      renderStats();
-      renderTable();
-      const now = new Date();
-      $('updated').textContent = 'Обновлено: ' + now.toLocaleTimeString('ru-RU') + (data.timezone ? ' · ' + data.timezone : '');
-    }, err => {
+    apiGet({ action: 'admin', token: token }).then(data => {
+      if (!data || !data.ok) throw new Error((data && data.message) || 'сервер отклонил запрос');
+      applyData(data);
+    }).catch(err => {
       $('table-holder').innerHTML = '';
-      errBox('Не удалось загрузить записи: ' + err);
+      errBox('Не удалось загрузить записи: ' + err.message);
     });
   }
 
@@ -213,21 +257,22 @@
     $('login-btn').disabled = true;
     $('login-btn').textContent = 'Проверяем…';
 
-    jsonp({ action: 'admin', token: pin }, data => {
+    apiGet({ action: 'admin', token: pin }).then(data => {
       $('login-btn').disabled = false;
       $('login-btn').textContent = 'Войти';
+      if (!data || !data.ok) {
+        const m = (data && data.message) || 'сервер отклонил запрос';
+        showLoginError(/PIN|AUTH/i.test(m) ? 'Неверный PIN. Попробуйте ещё раз.' : 'Ошибка сервера: ' + m);
+        return;
+      }
       token = pin;
       try { sessionStorage.setItem('so_admin_pin', pin); } catch (err) {}
-      bookings = data.bookings || [];
       showAdmin();
-      renderStats(); renderTable();
-      $('updated').textContent = 'Обновлено: ' + new Date().toLocaleTimeString('ru-RU') + (data.timezone ? ' · ' + data.timezone : '');
-    }, err => {
+      applyData(data);
+    }).catch(err => {
       $('login-btn').disabled = false;
       $('login-btn').textContent = 'Войти';
-      showLoginError(String(err).indexOf('PIN') !== -1 || String(err).indexOf('AUTH') !== -1
-        ? 'Неверный PIN. Попробуйте ещё раз.'
-        : 'Ошибка связи с сервером: ' + err);
+      showLoginError('Ошибка связи с сервером: ' + err.message + '. Проверьте интернет и обновите страницу.');
     });
   });
 
@@ -256,10 +301,10 @@
     let saved = '';
     try { saved = sessionStorage.getItem('so_admin_pin') || ''; } catch (err) {}
     if (!saved) { showLogin(); return; }
-    jsonp({ action: 'admin', token: saved }, data => {
-      token = saved; bookings = data.bookings || []; showAdmin(); renderStats(); renderTable();
-      $('updated').textContent = 'Обновлено: ' + new Date().toLocaleTimeString('ru-RU') + (data.timezone ? ' · ' + data.timezone : '');
-    }, () => showLogin());
+    apiGet({ action: 'admin', token: saved }).then(data => {
+      if (!data || !data.ok) { showLogin(); return; }
+      token = saved; showAdmin(); applyData(data);
+    }).catch(() => showLogin());
   })();
 })();
 </script>
