@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Записи — Свободное Окно (для владельца)</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💈</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+  body{padding-bottom:40px}
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0}
+  .topbar .back{color:var(--muted);font-size:14px}
+  .topbar .back:hover{color:var(--text)}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="topbar">
+    <a class="logo" href="index.html"><span class="pole"></span> Свободное&nbsp;Окно</a>
+    <a class="back" href="index.html">← на сайт</a>
+  </div>
+</div>
+
+<main class="wrap">
+
+  <!-- Экран входа -->
+  <section id="login-screen" style="display:none;padding:20px 0 40px">
+    <div class="admin-login">
+      <h2>Записи клиентов</h2>
+      <p>Введите PIN владельца. Он задан в скрипте (<code>ADMIN_TOKEN</code>) и на сервер отправляется только как параметр запроса.</p>
+      <form id="login-form">
+        <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" required>
+        <button class="btn btn-primary" type="submit" id="login-btn">Войти</button>
+      </form>
+      <div class="msg err" id="login-msg"></div>
+    </div>
+  </section>
+
+  <!-- Экран записей -->
+  <section id="admin-screen" style="display:none;padding:10px 0 40px">
+    <div class="admin-head">
+      <div>
+        <h2 style="margin-bottom:4px">Записи клиентов</h2>
+        <p class="hint" id="updated" style="margin-top:0"></p>
+      </div>
+      <div style="display:flex;gap:10px">
+        <button class="btn btn-ghost" id="refresh-btn">Обновить</button>
+        <button class="btn btn-ghost" id="logout-btn">Выйти</button>
+      </div>
+    </div>
+
+    <div class="admin-stats">
+      <div class="stat"><b id="st-total">—</b><span>всего записей</span></div>
+      <div class="stat"><b id="st-today">—</b><span>сегодня</span></div>
+      <div class="stat"><b id="st-future">—</b><span>предстоящих</span></div>
+      <div class="stat"><b id="st-cancelled">—</b><span>отменённых</span></div>
+    </div>
+
+    <div class="admin-tabs" id="tabs">
+      <button data-tab="all" class="on">Все</button>
+      <button data-tab="future">Предстоящие</button>
+      <button data-tab="today">Сегодня</button>
+      <button data-tab="past">Прошедшие</button>
+      <button data-tab="cancelled">Отменённые</button>
+    </div>
+
+    <div class="msg" id="admin-msg"></div>
+
+    <div id="table-holder"><div class="loading">Загружаем записи…</div></div>
+  </section>
+
+</main>
+
+<script src="config.js"></script>
+<script>
+/* Админ-просмотр. PIN не хранится в коде: вводится владельцем и передаётся в запросе к Apps Script.
+   Данные приходят только при правильном PIN — сервер проверяет его и без него отдаёт лишь занятые слоты. */
+
+(function () {
+  const CFG = window.APP_CONFIG || {};
+  const GAS = CFG.gasUrl || '';
+  const READY = GAS && GAS.indexOf('PASTE_') !== 0;
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const MASTER_NAMES = {anna:'Анна', maria:'Мария', dmitry:'Дмитрий', any:'Любой мастер'};
+
+  let token = '';
+  let bookings = [];
+  let tab = 'all';
+
+  /* JSONP-запрос к Apps Script (обходит CORS при чтении) */
+  function jsonp(params, cb, fail) {
+    const name = '__admCb_' + Math.random().toString(36).slice(2);
+    const q = Object.keys(params).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(params[k])).join('&');
+    let done = false;
+    const timer = setTimeout(() => finish(null, 'Сервер не ответил (таймаут).'), 15000);
+    function finish(data, err) {
+      if (done) return; done = true;
+      clearTimeout(timer);
+      delete window[name];
+      const s = document.getElementById(name + '_s'); if (s) s.remove();
+      if (data && data.ok) cb(data); else fail(err || (data && data.message) || 'Ошибка сервера');
+    }
+    window[name] = data => finish(data);
+    const s = document.createElement('script');
+    s.id = name + '_s';
+    s.src = GAS + (GAS.indexOf('?') === -1 ? '?' : '&') + q + '&callback=' + name;
+    s.onerror = () => finish(null, 'Не удалось связаться с сервером. Проверьте интернет или адрес в config.js.');
+    document.body.appendChild(s);
+  }
+
+  function showLoginError(text) {
+    const m = $('login-msg');
+    m.className = 'msg show err';
+    m.textContent = text;
+  }
+
+  function showLogin() {
+    $('login-screen').style.display = 'block';
+    $('admin-screen').style.display = 'none';
+  }
+  function showAdmin() {
+    $('login-screen').style.display = 'none';
+    $('admin-screen').style.display = 'block';
+  }
+
+  function errBox(text) {
+    const m = $('admin-msg');
+    m.className = 'msg show err';
+    m.textContent = text;
+  }
+  function clearErr() { $('admin-msg').className = 'msg'; }
+
+  function todayIso() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  }
+
+  function load() {
+    clearErr();
+    $('table-holder').innerHTML = '<div class="loading">Загружаем записи…</div>';
+    jsonp({ action: 'admin', token: token }, data => {
+      bookings = data.bookings || [];
+      renderStats();
+      renderTable();
+      const now = new Date();
+      $('updated').textContent = 'Обновлено: ' + now.toLocaleTimeString('ru-RU') + (data.timezone ? ' · ' + data.timezone : '');
+    }, err => {
+      $('table-holder').innerHTML = '';
+      errBox('Не удалось загрузить записи: ' + err);
+    });
+  }
+
+  function filtered() {
+    const t = todayIso();
+    if (tab === 'all') return bookings;
+    if (tab === 'cancelled') return bookings.filter(b => b.status === 'cancelled');
+    if (tab === 'today') return bookings.filter(b => b.date === t && b.status !== 'cancelled');
+    if (tab === 'future') return bookings.filter(b => b.date >= t && b.status !== 'cancelled');
+    if (tab === 'past') return bookings.filter(b => b.date < t && b.status !== 'cancelled');
+    return bookings;
+  }
+
+  function renderStats() {
+    const t = todayIso();
+    $('st-total').textContent = bookings.length;
+    $('st-today').textContent = bookings.filter(b => b.date === t && b.status !== 'cancelled').length;
+    $('st-future').textContent = bookings.filter(b => b.date >= t && b.status !== 'cancelled').length;
+    $('st-cancelled').textContent = bookings.filter(b => b.status === 'cancelled').length;
+  }
+
+  function renderTable() {
+    const rows = filtered();
+    if (!rows.length) {
+      $('table-holder').innerHTML = '<div class="table-wrap"><table class="adm"><tbody><tr><td class="empty">Записей в этом разделе пока нет.</td></tr></tbody></table></div>';
+      return;
+    }
+    const body = rows.map(b => {
+      const status = b.status === 'cancelled' ? '<span class="pill cancelled">отменена</span>' : '<span class="pill new">новая</span>';
+      const master = MASTER_NAMES[b.master] || b.master || '—';
+      return `<tr>
+        <td><b>${esc(b.date)}</b><br><span class="hint" style="margin:0">${esc(b.time)}</span></td>
+        <td>${esc(master)}</td>
+        <td>${esc(b.service)}${b.price ? '<br><span class="hint" style="margin:0">' + esc(b.price) + ' ₽</span>' : ''}</td>
+        <td>${esc(b.name)}</td>
+        <td>${esc(b.contact)}</td>
+        <td>${b.comment ? esc(b.comment) : '<span class="hint" style="margin:0">—</span>'}</td>
+        <td>${status}</td>
+        <td><span class="hint" style="margin:0">${esc(b.id)}</span></td>
+      </tr>`;
+    }).join('');
+
+    $('table-holder').innerHTML =
+      `<div class="table-wrap"><table class="adm">
+        <thead><tr><th>Дата</th><th>Мастер</th><th>Услуга</th><th>Клиент</th><th>Контакт</th><th>Комментарий</th><th>Статус</th><th>Код</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table></div>`;
+  }
+
+  /* ── События ── */
+  $('login-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const pin = $('pin').value.trim();
+    if (!READY) { showLoginError('Сначала укажите адрес веб-приложения Apps Script в файле config.js (см. SETUP_GAS.md).'); return; }
+    if (!pin) { showLoginError('Введите PIN'); return; }
+
+    $('login-msg').className = 'msg';
+    $('login-btn').disabled = true;
+    $('login-btn').textContent = 'Проверяем…';
+
+    jsonp({ action: 'admin', token: pin }, data => {
+      $('login-btn').disabled = false;
+      $('login-btn').textContent = 'Войти';
+      token = pin;
+      try { sessionStorage.setItem('so_admin_pin', pin); } catch (err) {}
+      bookings = data.bookings || [];
+      showAdmin();
+      renderStats(); renderTable();
+      $('updated').textContent = 'Обновлено: ' + new Date().toLocaleTimeString('ru-RU') + (data.timezone ? ' · ' + data.timezone : '');
+    }, err => {
+      $('login-btn').disabled = false;
+      $('login-btn').textContent = 'Войти';
+      showLoginError(String(err).indexOf('PIN') !== -1 || String(err).indexOf('AUTH') !== -1
+        ? 'Неверный PIN. Попробуйте ещё раз.'
+        : 'Ошибка связи с сервером: ' + err);
+    });
+  });
+
+  $('refresh-btn').addEventListener('click', load);
+  $('logout-btn').addEventListener('click', () => {
+    token = ''; bookings = [];
+    try { sessionStorage.removeItem('so_admin_pin'); } catch (err) {}
+    $('pin').value = '';
+    showLogin();
+  });
+
+  $('tabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-tab]'); if (!b) return;
+    tab = b.dataset.tab;
+    $('tabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    renderTable();
+  });
+
+  /* Автовход, если PIN уже вводили в этой вкладке */
+  (function boot() {
+    if (!READY) {
+      showLogin();
+      showLoginError('Онлайн-запись ещё не подключена: впишите адрес веб-приложения Apps Script в config.js (см. SETUP_GAS.md).');
+      return;
+    }
+    let saved = '';
+    try { saved = sessionStorage.getItem('so_admin_pin') || ''; } catch (err) {}
+    if (!saved) { showLogin(); return; }
+    jsonp({ action: 'admin', token: saved }, data => {
+      token = saved; bookings = data.bookings || []; showAdmin(); renderStats(); renderTable();
+      $('updated').textContent = 'Обновлено: ' + new Date().toLocaleTimeString('ru-RU') + (data.timezone ? ' · ' + data.timezone : '');
+    }, () => showLogin());
+  })();
+})();
+</script>
+</body>
+</html>
