@@ -26,7 +26,7 @@
   .field input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:13px 14px;color:var(--text);font-family:inherit;font-size:16px;outline:none}
   .field input:focus{border-color:var(--accent)}
   .field input.bad{border-color:var(--err)}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 20px;border-radius:12px;font-weight:700;font-size:15px;border:1px solid transparent;cursor:pointer;font-family:inherit;transition:.15s}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 20px;border-radius:12px;font-weight:700;font-size:15px;border:1px solid transparent;cursor:pointer;font-family:inherit;transition:.15s;text-decoration:none}
   .btn:disabled{opacity:.5;cursor:not-allowed}
   .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#1a1206;width:100%}
   .btn-ghost{background:transparent;border-color:var(--line);color:var(--text)}
@@ -59,6 +59,13 @@
   .slot.active{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#1a1206;border-color:transparent}
   .slot.busy{opacity:.35;cursor:not-allowed;text-decoration:line-through}
   .hint{color:var(--muted);font-size:13px;margin-top:10px}
+
+  .tg-box{margin-top:22px;padding-top:18px;border-top:1px dashed var(--line)}
+  .tg-status{font-size:13.5px;color:var(--muted);margin-bottom:12px}
+  .tg-status b{color:var(--text)}
+  .tg-ok{color:var(--ok)}
+  .tg-box .btn{width:100%}
+
   .foot{margin-top:26px;color:var(--muted);font-size:13px;text-align:center}
   @media(max-width:520px){.card{padding:18px}.slots{grid-template-columns:repeat(3,1fr)}}
 </style>
@@ -71,7 +78,7 @@
   </div>
 
   <h1>Моя запись</h1>
-  <p class="sub">Введите код записи и телефон, на который записывались, — увидите запись, сможете её перенести или отменить.</p>
+  <p class="sub">Введите код записи и телефон, на который записывались, — увидите запись, сможете её перенести или отменить, а также подключить напоминания в Telegram.</p>
 
   <!-- Шаг 1: найти запись -->
   <div class="card" id="find-card">
@@ -96,6 +103,14 @@
     <div class="actions" id="bk-actions">
       <button class="btn btn-ghost" id="move-btn">Перенести на другое время</button>
       <button class="btn btn-danger" id="cancel-btn">Отменить запись</button>
+    </div>
+
+    <!-- Напоминания в Telegram -->
+    <div class="tg-box" id="tg-box" hidden>
+      <div class="step-title" style="margin-top:0">Напоминание в Telegram</div>
+      <div class="tg-status" id="tg-status">—</div>
+      <a class="btn btn-ghost" id="tg-connect" href="#" target="_blank" rel="noopener">Подключить напоминания</a>
+      <div class="hint" id="tg-hint">Откроется чат с ботом — нажмите там «СТАРТ», и напоминание придёт за день до визита.</div>
     </div>
 
     <!-- Перенос -->
@@ -132,11 +147,12 @@
   const todayIso = () => iso(new Date());
   const nowHm = () => String(new Date().getHours()).padStart(2, '0') + ':' + String(new Date().getMinutes()).padStart(2, '0');
 
-  let current = null;          // {id, date, time, name, status}
+  let current = null;          // {id, date, time, name, status, telegram, tgConnected}
   let openDays = {};           // {iso: [time, ...]}
   let busySet = new Set();     // "iso|time"
   let daysAhead = Number(CFG.daysAhead) || 21;
   let mvDate = '', mvSlot = '';
+  let botName = '';
 
   function showMsg(elId, text, kind) {
     const el = $(elId);
@@ -146,11 +162,23 @@
   }
   function hideMsg(elId) { const el = $(elId); if (el) el.className = 'msg'; }
 
+  /* GET: fetch, при сбое — JSONP (как на главной) */
   function gasGet(params) {
     const q = Object.keys(params).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(params[k])).join('&');
     const url = GAS + (GAS.indexOf('?') === -1 ? '?' : '&') + q;
     return fetch(url, { method: 'GET', cache: 'no-store', redirect: 'follow' })
-      .then(r => r.text()).then(t => JSON.parse(t));
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .then(t => JSON.parse(t))
+      .catch(() => new Promise((resolve, reject) => {
+        const name = '__mvCb_' + Math.random().toString(36).slice(2);
+        const timer = setTimeout(() => { cleanup(); reject(new Error('Сервер не ответил')); }, 15000);
+        function cleanup() { clearTimeout(timer); try { delete window[name]; } catch (e) {} const s = document.getElementById(name + '_s'); if (s) s.remove(); }
+        window[name] = data => { cleanup(); resolve(data); };
+        const s = document.createElement('script');
+        s.id = name + '_s'; s.src = url + '&callback=' + name;
+        s.onerror = () => { cleanup(); reject(new Error('нет связи')); };
+        document.body.appendChild(s);
+      }));
   }
   function gasPost(payload) {
     return fetch(GAS, {
@@ -175,7 +203,7 @@
     if (!READY) { showMsg('find-msg', 'Онлайн-запись ещё не подключена.', 'err'); return; }
     const id = $('f-id').value.trim();
     const phone = $('f-phone').value.trim();
-    if (!id) { $('f-id').classList.add('bad'); return showMsg('find-msg', 'Введите код записи (он есть в письме или на экране после записи).', 'err'); }
+    if (!id) { $('f-id').classList.add('bad'); return showMsg('find-msg', 'Введите код записи (он есть на экране после записи).', 'err'); }
     if (phone.replace(/\D/g, '').length < 10) { $('f-phone').classList.add('bad'); return showMsg('find-msg', 'Введите телефон, на который записывались.', 'err'); }
     $('f-id').classList.remove('bad'); $('f-phone').classList.remove('bad');
 
@@ -186,6 +214,7 @@
       $('find-btn').disabled = false; $('find-btn').textContent = 'Найти запись';
       if (!data || !data.ok) { showMsg('find-msg', (data && data.message) || 'Запись не найдена', 'err'); return; }
       current = data.booking;
+      if (data.bot) botName = data.bot;
       renderBooking();
       $('find-card').hidden = true;
       $('bk-card').hidden = false;
@@ -205,11 +234,47 @@
     $('bk-badge').textContent = cancelled ? 'запись отменена' : (past ? 'запись прошла' : 'запись активна');
     $('bk-when').textContent = fmtLong(b.date) + ', ' + b.time;
     $('bk-meta').innerHTML = 'Клиент: <b>' + esc(b.name) + '</b> · Код: <b>' + esc(b.id) + '</b>' +
+      (b.telegram ? '<br>Telegram: <b>' + esc(b.telegram) + '</b>' : '') +
       (b.comment ? '<br>Комментарий: ' + esc(b.comment) : '');
 
     const active = !cancelled && !past;
     $('bk-actions').hidden = !active;
     $('move-box').hidden = true;
+    renderTelegram(active);
+  }
+
+  /* ── Напоминания в Telegram ── */
+  function renderTelegram(active) {
+    const box = $('tg-box');
+    if (!box) return;
+    if (!active) { box.hidden = true; return; }
+    box.hidden = false;
+
+    const b = current;
+    const st = $('tg-status');
+    const btn = $('tg-connect');
+    const hint = $('tg-hint');
+
+    if (b.tgConnected) {
+      st.innerHTML = '<span class="tg-ok">✅ Напоминания подключены</span> — за день до визита бот напишет вам в Telegram.';
+      btn.hidden = true;
+      hint.textContent = 'Отключить напоминания можно командой /stop в чате с ботом.';
+      return;
+    }
+
+    if (!botName) {
+      st.innerHTML = 'Напоминания в Telegram пока не настроены владельцем — можно не подключать.';
+      btn.hidden = true;
+      hint.textContent = '';
+      return;
+    }
+
+    const dl = new Date(b.date + 'T00:00:00').toLocaleDateString('ru-RU', {day:'numeric', month:'long'});
+    st.innerHTML = 'Напоминание придёт <b>за день до визита</b> (' + esc(dl) + '). Подключить можно в один клик.';
+    btn.hidden = false;
+    btn.href = 'https://t.me/' + encodeURIComponent(botName) + '?start=' + encodeURIComponent(b.id);
+    btn.textContent = 'Подключить напоминания в Telegram';
+    hint.textContent = 'Откроется чат с ботом @' + botName + ' — нажмите там «СТАРТ» (или «Запустить»). После этого обновите эту страницу.';
   }
 
   /* ── 2. Отмена ── */
@@ -321,17 +386,22 @@
       }
       current = data.booking || current;
       renderBooking();
-      showMsg('bk-msg', 'Готово: запись перенесена на ' + fmtLong(current.date) + ', ' + current.time + '. Проверьте почту — письмо обновилось.', 'ok');
+      showMsg('bk-msg', 'Готово: запись перенесена на ' + fmtLong(current.date) + ', ' + current.time + '.', 'ok');
     }).catch(() => {
       $('mv-save').disabled = false; $('mv-save').textContent = 'Подтвердить перенос';
       showMsg('bk-msg', 'Нет связи с сервером — запись пока не перенесена. Попробуйте ещё раз.', 'err');
     });
   });
 
-  /* ── Старт: код записи из ссылки в письме ── */
+  /* ── Старт: код записи из ссылки ── */
   const params = new URLSearchParams(location.search);
   const idFromUrl = params.get('id');
   if (idFromUrl) { $('f-id').value = idFromUrl; $('f-phone').focus(); }
+
+  /* бот узнаём сразу — чтобы кнопка «Подключить» была готова */
+  if (READY) {
+    gasGet({ action: 'botinfo' }).then(d => { if (d && d.bot) { botName = d.bot; if (current) renderTelegram(true); } }).catch(() => {});
+  }
 })();
 </script>
 </body>
