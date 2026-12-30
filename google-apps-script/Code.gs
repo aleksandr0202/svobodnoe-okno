@@ -43,9 +43,9 @@ const HEADER = ['id', 'created', 'date', 'time', 'master', 'service', 'price', '
 const STATUS_NEW = 'new';
 const STATUS_CANCELLED = 'cancelled';
 
-/* Конкретные мастера — должны совпадать с MASTERS в app.js.
+/* Конкретные мастера — ДОЛЖНЫ совпадать с MASTERS в app.js (кроме 'any').
    Нужны, чтобы при выборе «Любой мастер» (any) сервер сам назначал свободного. */
-const MASTER_IDS = ['anna', 'maria', 'dmitry'];
+const MASTER_IDS = ['anna', 'maria', 'dmitry', 'olga'];
 const MASTER_ANY = 'any';
 
 /* ═══════════════════ doGet ═══════════════════ */
@@ -133,11 +133,10 @@ function doPost(e) {
     }
 
     const rows = readBookings_();
-    const cancelled = STATUS_CANCELLED;
 
     function isTaken(masterId) {
       return rows.some(function (r) {
-        return r.status !== cancelled && r.date === date && r.time === time && r.master === masterId;
+        return r.status !== STATUS_CANCELLED && r.date === date && r.time === time && r.master === masterId;
       });
     }
 
