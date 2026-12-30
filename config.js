@@ -1,14 +1,13 @@
 /* Настройки сайта «Свободное Окно».
    Секретов здесь нет и быть не должно.
-   Единственное, что нужно вписать руками — адрес вашего веб-приложения Google Apps Script
-   (после развёртывания: «Deploy → New deployment → Web app → Anyone»).
+   Адрес веб-приложения Google Apps Script уже вписан (деплой «Web app → Anyone»).
+   Если будете пересоздавать деплой — адрес сменится, замените gasUrl.
    Подробно — в SETUP_GAS.md. */
 
 window.APP_CONFIG = {
-  /* ⚠️ ВСТАВЬТЕ СВОЙ URL. Он выглядит так:
-     https://script.google.com/macros/s/AKfycbxxxxxxxxxxxxxxxxxxxxxxxxxxxx/exec
-     Пока стоит заглушка — онлайн-запись на сайте выключена. */
-  gasUrl: 'PASTE_WEB_APP_URL',
+  /* Адрес веб-приложения Google Apps Script (скопирован из «Deploy → Manage deployments»).
+     Проверка: откройте этот адрес с ?action=ping — должно прийти {"ok":true,"pong":true}. */
+  gasUrl: 'https://script.google.com/macros/s/AKfycbxZDXe5wdIK81Eir7BsFUetR3q9PLLdZWD8mNzJtCECdayb2iGgpkgD1ZO7oake0JSz/exec',
 
   timezone: 'Europe/Moscow',
 
