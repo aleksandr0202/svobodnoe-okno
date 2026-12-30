@@ -238,10 +238,12 @@ function doGet(e) {
     }
 
     if (action === 'busy') {
+      const today = todayStr_();
       const rows = readBookings_();
+      /* отдаём только сегодня и дальше — прошедшие записи не нужны и только раздувают ответ */
       const busy = rows
         .filter(function (r) { return r.status !== STATUS_CANCELLED; })
-        .filter(function (r) { return r.date && r.time; })
+        .filter(function (r) { return r.date && r.time && r.date >= today; })
         .map(function (r) { return { date: r.date, time: r.time }; });
       return out_({ ok: true, busy: busy, timezone: prop_('TIMEZONE'), time: nowIso_() }, callback);
     }
@@ -286,8 +288,13 @@ function doPost(e) {
     return out_({ ok: false, error: 'BAD_JSON', message: 'Некорректный формат запроса' });
   }
 
+  /* Тело должно быть объектом: null, строка или массив раньше роняли обработчик на data.action */
+  if (!data || typeof data !== 'object' || Object.prototype.toString.call(data) === '[object Array]') {
+    return out_({ ok: false, error: 'BAD_JSON', message: 'Некорректный формат запроса' });
+  }
+
   /* Обновление от Telegram (вебхук бота) */
-  if (data && data.update_id) {
+  if (data.update_id) {
     const secret = PropertiesService.getScriptProperties().getProperty('WEBHOOK_SECRET');
     if (secret && p.secret !== secret) return out_({ ok: true });
     return handleTelegramUpdate_(data);
@@ -580,7 +587,11 @@ function setBookingStatus_(data, status) {
       }
     }
 
-    updateBookingFields_(id, { status: status });
+    /* при возврате записи сбрасываем отметку о напоминании — иначе оно не придёт заново */
+    const patch = { status: status };
+    if (status === STATUS_NEW) patch.reminded = '';
+    updateBookingFields_(id, patch);
+
     return { ok: true, id: id, status: status, time: nowIso_() };
   } catch (err) {
     return { ok: false, error: 'SERVER', message: String(err && err.message || err) };
@@ -619,17 +630,19 @@ function botUsername_() {
   return (me && me.username) ? String(me.username) : '';
 }
 
+/* Отправка сообщения. true — только если Telegram ответил ok (раньше «успехом» считалась любая отправка) */
 function tgSend_(chatId, text) {
   const token = tgToken_();
   if (!token || !chatId) return false;
   try {
-    UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+    const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
       method: 'post',
       contentType: 'application/json',
       payload: JSON.stringify({ chat_id: String(chatId), text: text, parse_mode: 'HTML' }),
       muteHttpExceptions: true
     });
-    return true;
+    const data = JSON.parse(res.getContentText());
+    return !!(data && data.ok);
   } catch (e) {
     return false;
   }
@@ -638,7 +651,7 @@ function tgSend_(chatId, text) {
 /* Сообщение владельцу о новой записи / отмене / переносе / напоминании */
 function notifyTelegram_(b, kind, old) {
   const chatId = tgOwnerChat_();
-  if (!chatId || !tgToken_()) return;
+  if (!chatId || !tgToken_()) return false;
 
   let title = 'Новая запись';
   if (kind === 'cancelled') title = 'Клиент отменил запись';
@@ -656,7 +669,7 @@ function notifyTelegram_(b, kind, old) {
   if (b.comment) lines.push('Комментарий: ' + escHtml_(b.comment));
   lines.push('Код: ' + escHtml_(b.id));
 
-  tgSend_(chatId, lines.join('\n'));
+  return tgSend_(chatId, lines.join('\n'));
 }
 
 /* Сообщение клиенту в Telegram — только если он подключил напоминания (/start <код>) */
@@ -697,8 +710,9 @@ function handleTelegramUpdate_(update) {
 
   const chatId = String(msg.chat.id);
   const text = String(msg.text).trim();
-  const cmd = text.split(/\s+/)[0].replace(/@\S+$/, '').toLowerCase();
-  const arg = text.split(/\s+/)[1] || '';
+  const parts = text.split(/\s+/).filter(Boolean);
+  const cmd = (parts[0] || '').replace(/@\S+$/, '').toLowerCase();
+  const arg = parts[1] || '';
 
   if (cmd === '/start') {
     if (!arg) {
@@ -977,11 +991,14 @@ function sendReminders() {
     if (b.date !== tomorrow) return;
     if (b.reminded === 'sent') return;
 
+    /* отмечаем «отправлено», только если сообщение действительно ушло:
+       иначе при следующем запуске триггера напоминание попробует уйти снова */
+    let sent = false;
     if (b.tgchat) {
-      try { if (notifyClientTelegram_(b, 'reminder')) sentClient++; } catch (e1) {}
+      try { if (notifyClientTelegram_(b, 'reminder')) { sentClient++; sent = true; } } catch (e1) {}
     }
-    try { notifyTelegram_(b, 'reminder'); sentOwner++; } catch (e2) {}
-    updateBookingFields_(b.id, { reminded: 'sent' });
+    try { if (notifyTelegram_(b, 'reminder')) { sentOwner++; sent = true; } } catch (e2) {}
+    if (sent) updateBookingFields_(b.id, { reminded: 'sent' });
   });
 
   Logger.log('Напоминаний на ' + tomorrow + ': клиентам — ' + sentClient + ', владельцу — ' + sentOwner);
@@ -1043,7 +1060,9 @@ function testSetup() {
   Logger.log('SPREADSHEET_ID: ' + prop_('SPREADSHEET_ID'));
   Logger.log('ADMIN_TOKEN заполнен: ' + (!!prop_('ADMIN_TOKEN') && String(prop_('ADMIN_TOKEN')).indexOf('PASTE_') !== 0));
   Logger.log('Telegram: токен ' + (tgToken_() ? 'задан' : 'НЕ задан') + ', chat владельца ' + (tgOwnerChat_() ? 'задан' : 'НЕ задан') + ', бот @' + (botUsername_() || '—'));
-  Logger.log('Вебхук бота: ' + (tgToken_() ? String(tgApi_('getWebhookInfo') && tgApi_('getWebhookInfo').url || 'не установлен (запустите installWebhook)') : '—'));
+
+  const hook = tgToken_() ? tgApi_('getWebhookInfo') : null;
+  Logger.log('Вебхук бота: ' + (tgToken_() ? String((hook && hook.url) || 'не установлен (запустите installWebhook)') : '—'));
 
   let triggers = 0;
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sendReminders') triggers++; });
