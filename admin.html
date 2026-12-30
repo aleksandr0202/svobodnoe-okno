@@ -27,9 +27,48 @@
   .sched-row input[type=text]:focus{border-color:var(--accent)}
   .sched-row input[type=text]:disabled{opacity:.45}
   .sched-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+
+  /* Календарь месяца и особые даты */
+  .cal{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px;margin-bottom:26px}
+  .cal h3{font-size:18px;margin-bottom:6px}
+  .cal .hint{margin-top:0;margin-bottom:14px}
+  .cal-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .cal-head b{font-size:16px;min-width:150px;text-align:center}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .cal-dow{font-size:12px;color:var(--muted);text-align:center;padding:4px 0}
+  .cal-cell{position:relative;aspect-ratio:1/1;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text);font:inherit;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+  .cal-cell.empty{border:none;background:none;cursor:default}
+  .cal-cell.weekend{border-style:dashed;color:var(--muted)}
+  .cal-cell.ex-open{background:rgba(51,179,115,.16);border-color:#33b373}
+  .cal-cell.ex-closed{background:rgba(217,79,79,.16);border-color:#d94f4f}
+  .cal-cell.today{box-shadow:inset 0 0 0 2px var(--accent)}
+  .cal-cell.sel{border-color:var(--accent);border-width:2px}
+  .cal-cell.in-range{background:rgba(245,197,66,.14)}
+  .cal-cell .cnt{position:absolute;top:3px;right:5px;font-size:11px;color:var(--muted)}
+  .cal-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--muted)}
+  .cal-legend span{display:inline-flex;align-items:center;gap:6px}
+  .lg{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid var(--line)}
+  .lg-weekend{border-style:dashed}
+  .lg-open{background:rgba(51,179,115,.25);border-color:#33b373}
+  .lg-closed{background:rgba(217,79,79,.25);border-color:#d94f4f}
+  .cal-range{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;font-size:14px}
+  .cal-range input[type=date]{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;color:var(--text);font:inherit}
+  .cal-act{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .cal-act input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--text);font:inherit;font-size:14px;outline:none}
+  .cal-act input:focus{border-color:var(--accent)}
+  .cal-btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .cal-list{margin-top:12px;font-size:14px}
+  .cal-item{padding:6px 0;border-bottom:1px dashed var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .cal-item:last-child{border-bottom:none}
+  .cal-horizon{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px dashed var(--line);font-size:14px}
+  .cal-horizon input{width:80px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;color:var(--text);font:inherit;outline:none}
+  .btn-mini{background:transparent;border:1px solid var(--line);border-radius:8px;padding:5px 10px;color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+  .btn-mini:hover{border-color:var(--accent)}
+  .btn-mini.danger{color:#d94f4f;border-color:rgba(217,79,79,.5)}
   @media(max-width:620px){
     .sched-row{grid-template-columns:28px 1fr}
     .sched-row input[type=text]{grid-column:1/-1}
+    .cal-act{grid-template-columns:1fr}
   }
 </style>
 </head>
@@ -89,6 +128,48 @@
       <div class="msg" id="sched-msg"></div>
     </div>
 
+    <!-- Календарь месяца и особые даты -->
+    <div class="cal" id="cal">
+      <h3>Календарь месяца и особые даты</h3>
+      <p class="hint">Недельный график выше работает по дням недели. Здесь можно задать исключения на конкретный день или период: закрыть на отпуск или открыть выходной со своим временем. Нажмите день; для периода — второй день с Shift либо укажите даты «с … по …».</p>
+      <div class="cal-head">
+        <button class="btn btn-ghost" id="cal-prev" aria-label="Предыдущий месяц">‹</button>
+        <b id="cal-title">—</b>
+        <button class="btn btn-ghost" id="cal-next" aria-label="Следующий месяц">›</button>
+        <button class="btn btn-ghost" id="cal-today">Сегодня</button>
+      </div>
+      <div class="cal-grid" id="cal-grid"></div>
+      <div class="cal-legend">
+        <span><i class="lg lg-weekend"></i> выходной по недельному графику</span>
+        <span><i class="lg lg-open"></i> открыто особо</span>
+        <span><i class="lg lg-closed"></i> закрыто особо</span>
+      </div>
+      <div class="cal-range">
+        <label>с <input type="date" id="cal-from"></label>
+        <label>по <input type="date" id="cal-to"></label>
+        <button class="btn btn-ghost" id="cal-range-reset">Сбросить выбор</button>
+        <span class="hint" id="cal-range-hint" style="margin:0"></span>
+      </div>
+      <div class="cal-act">
+        <input type="text" id="cal-slots" placeholder="Время для открытия: 10:00, 11:30, 12:00">
+        <input type="text" id="cal-note" maxlength="120" placeholder="Заметка (необязательно): отпуск, праздник…">
+      </div>
+      <div class="cal-btns">
+        <button class="btn btn-primary" id="cal-close">Закрыть: выходной</button>
+        <button class="btn btn-primary" id="cal-open">Открыть со своим временем</button>
+        <button class="btn btn-ghost" id="cal-clear">Снять особые даты</button>
+      </div>
+      <div class="msg" id="cal-msg"></div>
+      <div class="cal-list" id="cal-list"></div>
+      <div class="cal-horizon">
+        <label for="cal-days">Запись открыта на</label>
+        <input type="number" id="cal-days" min="1" max="366" step="1">
+        <span>дней вперёд</span>
+        <button class="btn btn-ghost" id="cal-days-save">Сохранить</button>
+        <span class="hint" id="cal-days-hint" style="margin:0"></span>
+      </div>
+    </div>
+
     <div class="admin-tabs" id="tabs">
       <button data-tab="all" class="on">Все</button>
       <button data-tab="future">Предстоящие</button>
@@ -127,7 +208,45 @@
   let token = '';
   let bookings = [];
   let tab = 'all';
-  let week = null;              // график: {"1":{on:true,slots:["09:00",…]}, …}
+  let week = null;              // недельный график: {"1":{on:true,slots:["09:00",…]}, …}
+  let exceptions = {};          // особые даты: {'ГГГГ-ММ-ДД': {on, slots, note}}
+  let daysAheadSetting = 21;    // на сколько дней вперёд открыта запись (настройка)
+  let daysAhead = 21;           // фактический горизонт с учётом особых дат
+  let calMonth = firstOfMonth(new Date());
+  let selFrom = '';
+  let selTo = '';
+
+  /* ── Даты ───────────────────────────────────────────────── */
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function isoOf(d) { return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; }
+  function parseIso(s) {
+    const p = String(s || '').split('-');
+    return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  }
+  function firstOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
+  function todayIso() { return isoOf(new Date()); }
+  /* 1 = понедельник … 7 = воскресенье */
+  function dayNum(isoStr) {
+    const wd = parseIso(isoStr).getDay();
+    return wd === 0 ? 7 : wd;
+  }
+  function weekSched(isoStr) {
+    const w = week || {};
+    return w[String(dayNum(isoStr))] || {on: false, slots: []};
+  }
+  function daySched(isoStr) {
+    const ex = exceptions[isoStr];
+    if (ex) return ex;
+    return weekSched(isoStr);
+  }
+  function isOpen(isoStr) {
+    const s = daySched(isoStr);
+    return !!(s && s.on && s.slots && s.slots.length);
+  }
+  function bookingsOn(isoStr) {
+    return bookings.filter(b => b.date === isoStr && b.status !== 'cancelled').length;
+  }
 
   /* ── Транспорт ───────────────────────────────────────────── */
 
@@ -221,14 +340,23 @@
   }
   function clearErr() { $('admin-msg').className = 'msg'; }
 
-  function todayIso() {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  /* Если сервер говорит про PIN (неверный или блокировка) — возвращаем на вход */
+  function isAuthError(data) {
+    return data && (data.error === 'AUTH' || data.error === 'AUTH_BLOCKED');
   }
 
   function applyData(data) {
     bookings = data.bookings || [];
-    if (data.week) { week = data.week; renderSchedule(); }
+    if (data.week) week = data.week;
+    exceptions = {};
+    (data.exceptions || []).forEach(x => {
+      exceptions[x.date] = { on: !!x.on, slots: x.slots || [], note: x.note || '' };
+    });
+    if (Number(data.daysAheadSetting) > 0) daysAheadSetting = Number(data.daysAheadSetting);
+    if (Number(data.daysAhead) > 0) daysAhead = Number(data.daysAhead);
+    renderSchedule();
+    renderCalendar();
+    renderHorizon();
     renderStats();
     renderTable();
     $('updated').textContent = 'Обновлено: ' + new Date().toLocaleTimeString('ru-RU') + (data.timezone ? ' · ' + data.timezone : '');
@@ -238,6 +366,13 @@
     clearErr();
     $('table-holder').innerHTML = '<div class="loading">Загружаем записи…</div>';
     apiGet({ action: 'admin', token: token }).then(data => {
+      if (isAuthError(data)) {
+        token = '';
+        try { sessionStorage.removeItem('so_admin_pin'); } catch (e) {}
+        showLogin();
+        showLoginError((data && data.message) || 'Нужно войти заново.');
+        return;
+      }
       if (!data || !data.ok) throw new Error((data && data.message) || 'сервер отклонил запрос');
       applyData(data);
     }).catch(err => {
@@ -246,7 +381,7 @@
     });
   }
 
-  /* ── График работы ───────────────────────────────────────── */
+  /* ── Недельный график работы ─────────────────────────────── */
 
   function renderSchedule() {
     const w = week || {};
@@ -263,20 +398,23 @@
     $('sched-hint').textContent = 'Время — по одному, через запятую. День без времени станет выходным.';
   }
 
+  function parseSlotsLocal(txt) {
+    return String(txt || '').split(/[^0-9:]+/).map(s => s.trim()).filter(Boolean)
+      .map(s => {
+        const m = s.match(/^(\d{1,2}):?(\d{2})$/);
+        if (!m) return null;
+        const h = Number(m[1]), mi = Number(m[2]);
+        if (h > 23 || mi > 59) return null;
+        return pad2(h) + ':' + pad2(mi);
+      }).filter(Boolean);
+  }
+
   function collectSchedule() {
     const out = {};
     $('sched-rows').querySelectorAll('.sched-row').forEach(row => {
       const on = row.querySelector('input[type=checkbox]').checked;
       const txt = row.querySelector('input[type=text]').value || '';
-      const slots = txt.split(/[^0-9:]+/).map(s => s.trim()).filter(Boolean)
-        .map(s => {
-          const m = s.match(/^(\d{1,2}):?(\d{2})$/);
-          if (!m) return null;
-          const h = Number(m[1]), mi = Number(m[2]);
-          if (h > 23 || mi > 59) return null;
-          return ('0' + h).slice(-2) + ':' + ('0' + mi).slice(-2);
-        }).filter(Boolean);
-      out[row.dataset.day] = {on: on, slots: slots};
+      out[row.dataset.day] = {on: on, slots: parseSlotsLocal(txt)};
     });
     return out;
   }
@@ -314,10 +452,214 @@
       }
       week = data.week || payload;
       renderSchedule();
+      renderCalendar();
       schedMsg('График сохранён. Сайт уже показывает новые дни и время.', 'ok');
     }).catch(err => {
       $('sched-save').disabled = false;
       schedMsg('Не удалось сохранить: ' + err.message + '. Проверьте интернет и попробуйте ещё раз.', 'err');
+    });
+  });
+
+  /* ── Календарь месяца и особые даты ─────────────────────── */
+
+  function calMsg(text, kind) {
+    const m = $('cal-msg');
+    if (!text) { m.className = 'msg'; m.textContent = ''; return; }
+    m.className = 'msg show ' + (kind || 'info');
+    m.textContent = text;
+  }
+
+  function fmtDate(isoStr) {
+    return parseIso(isoStr).toLocaleDateString('ru-RU', {day:'numeric', month:'short', year:'numeric'});
+  }
+
+  function syncRangeInputs() {
+    $('cal-from').value = selFrom || '';
+    $('cal-to').value = selTo || selFrom || '';
+    const h = $('cal-range-hint');
+    if (!selFrom) { h.textContent = 'День или период не выбран'; return; }
+    if (selFrom === selTo) h.textContent = 'Выбран день: ' + fmtDate(selFrom);
+    else h.textContent = 'Выбран период: ' + fmtDate(selFrom) + ' — ' + fmtDate(selTo);
+  }
+
+  function renderCalendar() {
+    const y = calMonth.getFullYear(), m = calMonth.getMonth();
+    const title = calMonth.toLocaleDateString('ru-RU', {month:'long', year:'numeric'});
+    $('cal-title').textContent = title.charAt(0).toUpperCase() + title.slice(1);
+
+    const firstDow = (new Date(y, m, 1).getDay() + 6) % 7;   // Пн = 0
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const today = todayIso();
+    const cells = [];
+    ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].forEach(d => cells.push(`<div class="cal-dow">${d}</div>`));
+    for (let i = 0; i < firstDow; i++) cells.push('<div class="cal-cell empty"></div>');
+    for (let d = 1; d <= daysInMonth; d++) {
+      const ds = `${y}-${pad2(m + 1)}-${pad2(d)}`;
+      const ex = exceptions[ds];
+      const open = isOpen(ds);
+      let cls = 'cal-cell';
+      if (ex) cls += ex.on ? ' ex-open' : ' ex-closed';
+      else if (!open) cls += ' weekend';
+      if (ds === today) cls += ' today';
+      if (selFrom && selTo && ds >= selFrom && ds <= selTo) cls += ' in-range';
+      if (ds === selFrom || ds === selTo) cls += ' sel';
+      const cnt = bookingsOn(ds);
+      cells.push(`<button type="button" class="${cls}" data-date="${ds}">${d}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`);
+    }
+    $('cal-grid').innerHTML = cells.join('');
+    renderCalList();
+  }
+
+  function renderCalList() {
+    const dates = Object.keys(exceptions).sort();
+    if (!dates.length) {
+      $('cal-list').innerHTML = '<div class="hint" style="margin:0">Особых дат пока нет — действует недельный график.</div>';
+      return;
+    }
+    $('cal-list').innerHTML = dates.map(d => {
+      const e = exceptions[d];
+      const dt = fmtDate(d);
+      const st = e.on ? 'открыто' : 'закрыто';
+      const sl = e.on ? (e.slots || []).join(', ') : '';
+      return `<div class="cal-item"><b>${esc(dt)}</b> · ${st}${sl ? ' · ' + esc(sl) : ''}${e.note ? ' · ' + esc(e.note) : ''}
+        <button type="button" class="btn-mini" data-exdel="${d}" title="Убрать особую дату">×</button></div>`;
+    }).join('');
+  }
+
+  function renderHorizon() {
+    $('cal-days').value = daysAheadSetting;
+    $('cal-days-hint').textContent = 'Сейчас запись открыта на ' + daysAhead + ' дн. (с учётом особых дат)';
+  }
+
+  function setExceptionsFromData(data) {
+    exceptions = {};
+    (data.exceptions || []).forEach(x => {
+      exceptions[x.date] = { on: !!x.on, slots: x.slots || [], note: x.note || '' };
+    });
+    if (Number(data.daysAheadSetting) > 0) daysAheadSetting = Number(data.daysAheadSetting);
+    if (Number(data.daysAhead) > 0) daysAhead = Number(data.daysAhead);
+  }
+
+  $('cal-prev').addEventListener('click', () => {
+    calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1);
+    renderCalendar();
+  });
+  $('cal-next').addEventListener('click', () => {
+    calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1);
+    renderCalendar();
+  });
+  $('cal-today').addEventListener('click', () => {
+    calMonth = firstOfMonth(new Date());
+    selFrom = todayIso(); selTo = selFrom;
+    syncRangeInputs();
+    renderCalendar();
+  });
+
+  $('cal-grid').addEventListener('click', e => {
+    const b = e.target.closest('[data-date]'); if (!b) return;
+    const ds = b.dataset.date;
+    if (e.shiftKey && selFrom) {
+      selTo = ds;
+      if (selTo < selFrom) { const t = selFrom; selFrom = selTo; selTo = t; }
+    } else {
+      selFrom = ds; selTo = ds;
+    }
+    syncRangeInputs();
+    renderCalendar();
+    calMsg('');
+  });
+
+  function onRangeInput() {
+    selFrom = $('cal-from').value || '';
+    selTo = $('cal-to').value || selFrom;
+    if (selFrom && selTo && selTo < selFrom) { const t = selFrom; selFrom = selTo; selTo = t; }
+    if (selFrom) { calMonth = firstOfMonth(parseIso(selFrom)); }
+    syncRangeInputs();
+    renderCalendar();
+  }
+  $('cal-from').addEventListener('change', onRangeInput);
+  $('cal-to').addEventListener('change', onRangeInput);
+  $('cal-range-reset').addEventListener('click', () => {
+    selFrom = ''; selTo = '';
+    syncRangeInputs();
+    renderCalendar();
+  });
+
+  function applyExceptions(mode) {
+    if (!token) return;
+    if (!selFrom) { calMsg('Сначала выберите день или период в календаре.', 'err'); return; }
+    const to = selTo || selFrom;
+    const slots = $('cal-slots').value.trim();
+    const note = $('cal-note').value.trim();
+    if (mode === 'open' && !parseSlotsLocal(slots).length) {
+      calMsg('Впишите время для открытия, например 10:00, 11:30', 'err');
+      return;
+    }
+    calMsg('Сохраняем…', 'info');
+    $('cal-close').disabled = $('cal-open').disabled = $('cal-clear').disabled = true;
+    apiPost({ action: 'saveExceptions', token: token, from: selFrom, to: to, mode: mode, slots: slots, note: note })
+      .then(data => {
+        $('cal-close').disabled = $('cal-open').disabled = $('cal-clear').disabled = false;
+        if (!data || !data.ok) {
+          calMsg('Не сохранилось: ' + ((data && data.message) || 'сервер отклонил запрос'), 'err');
+          return;
+        }
+        setExceptionsFromData(data);
+        renderCalendar();
+        renderHorizon();
+        calMsg(mode === 'clear'
+          ? 'Особые даты сняты — снова действует недельный график.'
+          : (mode === 'open' ? 'Дни открыты со своим временем.' : 'Дни закрыты — запись на них недоступна.'), 'ok');
+      }).catch(err => {
+        $('cal-close').disabled = $('cal-open').disabled = $('cal-clear').disabled = false;
+        calMsg('Не удалось сохранить: ' + err.message + '. Проверьте интернет и попробуйте ещё раз.', 'err');
+      });
+  }
+
+  $('cal-close').addEventListener('click', () => applyExceptions('closed'));
+  $('cal-open').addEventListener('click', () => applyExceptions('open'));
+  $('cal-clear').addEventListener('click', () => applyExceptions('clear'));
+
+  $('cal-list').addEventListener('click', e => {
+    const b = e.target.closest('[data-exdel]'); if (!b || !token) return;
+    const d = b.dataset.exdel;
+    b.disabled = true;
+    apiPost({ action: 'saveExceptions', token: token, from: d, to: d, mode: 'clear' })
+      .then(data => {
+        b.disabled = false;
+        if (!data || !data.ok) {
+          calMsg('Не удалось убрать дату: ' + ((data && data.message) || 'сервер отклонил запрос'), 'err');
+          return;
+        }
+        setExceptionsFromData(data);
+        renderCalendar();
+        renderHorizon();
+        calMsg('Особая дата убрана.', 'ok');
+      }).catch(err => {
+        b.disabled = false;
+        calMsg('Нет связи с сервером: ' + err.message, 'err');
+      });
+  });
+
+  $('cal-days-save').addEventListener('click', () => {
+    if (!token) return;
+    const n = Math.floor(Number($('cal-days').value));
+    if (!isFinite(n) || n < 1 || n > 366) {
+      calMsg('Число дней — от 1 до 366', 'err');
+      return;
+    }
+    calMsg('Сохраняем…', 'info');
+    apiPost({ action: 'saveSettings', token: token, daysAhead: n }).then(data => {
+      if (!data || !data.ok) {
+        calMsg('Не сохранилось: ' + ((data && data.message) || 'сервер отклонил запрос'), 'err');
+        return;
+      }
+      if (Number(data.daysAheadSetting) > 0) daysAheadSetting = Number(data.daysAheadSetting);
+      if (Number(data.daysAhead) > 0) daysAhead = Number(data.daysAhead);
+      renderHorizon();
+      calMsg('Горизонт записи сохранён: ' + daysAheadSetting + ' дн. Сайт показывает даты на этот срок.', 'ok');
+    }).catch(err => {
+      calMsg('Не удалось сохранить: ' + err.message, 'err');
     });
   });
 
@@ -348,8 +690,12 @@
       return;
     }
     const body = rows.map(b => {
-      const status = b.status === 'cancelled' ? '<span class="pill cancelled">отменена</span>' : '<span class="pill new">новая</span>';
+      const cancelled = b.status === 'cancelled';
+      const status = cancelled ? '<span class="pill cancelled">отменена</span>' : '<span class="pill new">новая</span>';
       const master = MASTER_NAMES[b.master] || b.master || '—';
+      const act = cancelled
+        ? `<button type="button" class="btn-mini" data-restore="${esc(b.id)}">Вернуть</button>`
+        : `<button type="button" class="btn-mini danger" data-cancel="${esc(b.id)}">Отменить</button>`;
       return `<tr>
         <td><b>${esc(b.date)}</b><br><span class="hint" style="margin:0">${esc(b.time)}</span></td>
         <td>${esc(master)}</td>
@@ -359,17 +705,48 @@
         <td>${b.comment ? esc(b.comment) : '<span class="hint" style="margin:0">—</span>'}</td>
         <td>${status}</td>
         <td><span class="hint" style="margin:0">${esc(b.id)}</span></td>
+        <td>${act}</td>
       </tr>`;
     }).join('');
 
     $('table-holder').innerHTML =
       `<div class="table-wrap"><table class="adm">
-        <thead><tr><th>Дата</th><th>Мастер</th><th>Услуга</th><th>Клиент</th><th>Контакт</th><th>Комментарий</th><th>Статус</th><th>Код</th></tr></thead>
+        <thead><tr><th>Дата</th><th>Мастер</th><th>Услуга</th><th>Клиент</th><th>Контакт</th><th>Комментарий</th><th>Статус</th><th>Код</th><th>Действие</th></tr></thead>
         <tbody>${body}</tbody>
       </table></div>`;
   }
 
-  /* ── События ── */
+  /* Отмена и возврат записи */
+  function setBookingStatus(action, id, btn) {
+    if (!token) return;
+    btn.disabled = true;
+    apiPost({ action: action, token: token, id: id }).then(data => {
+      if (!data || !data.ok) {
+        btn.disabled = false;
+        errBox('Не получилось: ' + ((data && data.message) || 'сервер отклонил запрос'));
+        return;
+      }
+      clearErr();
+      load();
+    }).catch(err => {
+      btn.disabled = false;
+      errBox('Нет связи с сервером: ' + err.message);
+    });
+  }
+
+  $('table-holder').addEventListener('click', e => {
+    const c = e.target.closest('[data-cancel]');
+    if (c) {
+      const id = c.dataset.cancel;
+      if (!confirm('Отменить запись ' + id + '? Окошко снова станет свободным для клиентов.')) return;
+      setBookingStatus('cancelBooking', id, c);
+      return;
+    }
+    const r = e.target.closest('[data-restore]');
+    if (r) setBookingStatus('restoreBooking', r.dataset.restore, r);
+  });
+
+  /* ── События входа ── */
   $('login-form').addEventListener('submit', e => {
     e.preventDefault();
     const pin = $('pin').value.trim();
@@ -384,8 +761,11 @@
       $('login-btn').disabled = false;
       $('login-btn').textContent = 'Войти';
       if (!data || !data.ok) {
-        const m = (data && data.message) || 'сервер отклонил запрос';
-        showLoginError(/PIN|AUTH/i.test(m) ? 'Неверный PIN. Попробуйте ещё раз.' : 'Ошибка сервера: ' + m);
+        if (data && data.error === 'AUTH_BLOCKED') {
+          showLoginError((data && data.message) || 'Слишком много неверных попыток. Попробуйте позже.');
+        } else {
+          showLoginError((data && data.message) || 'Неверный PIN. Попробуйте ещё раз.');
+        }
         return;
       }
       token = pin;
@@ -401,10 +781,11 @@
 
   $('refresh-btn').addEventListener('click', load);
   $('logout-btn').addEventListener('click', () => {
-    token = ''; bookings = []; week = null;
+    token = ''; bookings = []; week = null; exceptions = {};
     try { sessionStorage.removeItem('so_admin_pin'); } catch (err) {}
     $('pin').value = '';
     $('sched-msg').className = 'msg';
+    $('cal-msg').className = 'msg';
     showLogin();
   });
 
@@ -426,7 +807,11 @@
     try { saved = sessionStorage.getItem('so_admin_pin') || ''; } catch (err) {}
     if (!saved) { showLogin(); return; }
     apiGet({ action: 'admin', token: saved }).then(data => {
-      if (!data || !data.ok) { showLogin(); return; }
+      if (!data || !data.ok) {
+        showLogin();
+        if (data && data.error === 'AUTH_BLOCKED') showLoginError((data && data.message) || 'Вход временно закрыт.');
+        return;
+      }
       token = saved; showAdmin(); applyData(data);
     }).catch(() => showLogin());
   })();
