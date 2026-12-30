@@ -5,12 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Свободное Окно — онлайн-запись в парикмахерскую</title>
 <meta name="description" content="Онлайн-запись в парикмахерскую и барбершоп. Выбирайте свободное окошко за 30 секунд — без звонков.">
+<meta name="theme-color" content="#0e1014">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💈</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+
+<!-- ═══════════ 3D-ФОН: перспективная сетка ═══════════ -->
+<div class="bg-grid" aria-hidden="true"></div>
 
 <!-- ═══════════ ШАПКА ═══════════ -->
 <header id="header">
@@ -35,6 +39,33 @@
 
 <!-- ═══════════ HERO ═══════════ -->
 <section class="hero" id="top">
+  <!-- 3D-сцена: вращающийся барберский столб, кольца, парящие карточки -->
+  <div class="hero-3d" id="hero3d" aria-hidden="true">
+    <div class="scene" id="scene">
+      <div class="glow g1"></div>
+      <div class="glow g2"></div>
+      <div class="ring"></div>
+      <div class="ring r2"></div>
+      <div class="pole">
+        <div class="pole-body">
+          <span style="--a:0deg"></span>
+          <span style="--a:45deg"></span>
+          <span style="--a:90deg"></span>
+          <span style="--a:135deg"></span>
+          <span style="--a:180deg"></span>
+          <span style="--a:225deg"></span>
+          <span style="--a:270deg"></span>
+          <span style="--a:315deg"></span>
+        </div>
+        <div class="pole-cap top"></div>
+        <div class="pole-cap bottom"></div>
+      </div>
+      <div class="float-card f1"><b>9:00</b><span>свободно</span></div>
+      <div class="float-card f2"><b>30 сек</b><span>на запись</span></div>
+      <div class="float-card f3"><b>0 ₽</b><span>предоплата</span></div>
+    </div>
+  </div>
+
   <div class="wrap hero-inner">
     <div class="badge"><span class="dot"></span> <span id="hero-badge-text">Онлайн-запись работает круглосуточно</span></div>
     <h1>Запись в парикмахерскую — <span class="accent">за 30 секунд, без звонков</span></h1>
@@ -121,7 +152,7 @@
     <h2 class="reveal">Прайс-лист</h2>
     <p class="sub reveal">Цены финальные — без скрытых доплат.</p>
     <div class="price-cols">
-      <div class="price-group reveal">
+      <div class="price-group reveal tilt">
         <h3>✂️ Стрижки</h3>
         <div class="price-row"><span class="name">Женская стрижка</span><span class="dots"></span><span class="meta">60 мин</span><span class="val">1 500 ₽</span></div>
         <div class="price-row"><span class="name">Мужская стрижка</span><span class="dots"></span><span class="meta">45 мин</span><span class="val">800 ₽</span></div>
@@ -130,7 +161,7 @@
         <div class="price-row"><span class="name">Оформление бороды</span><span class="dots"></span><span class="meta">30 мин</span><span class="val">600 ₽</span></div>
         <div class="price-row"><span class="name">Бритьё опасной бритвой</span><span class="dots"></span><span class="meta">30 мин</span><span class="val">700 ₽</span></div>
       </div>
-      <div class="price-group reveal">
+      <div class="price-group reveal tilt">
         <h3>🎨 Окрашивание и уход</h3>
         <div class="price-row"><span class="name">Окрашивание в один тон</span><span class="dots"></span><span class="meta">120 мин</span><span class="val">3 500 ₽</span></div>
         <div class="price-row"><span class="name">Мелирование / аэртейч</span><span class="dots"></span><span class="meta">180 мин</span><span class="val">от 4 500 ₽</span></div>
@@ -149,12 +180,12 @@
     <h2 class="reveal">Почему записываются к нам</h2>
     <p class="sub reveal">Никаких «перезвоните позже» и очередей по субботам.</p>
     <div class="grid grid-3">
-      <div class="card reveal"><span class="ico">⚡</span><h3>Запись за 30 секунд</h3><p>Виджет на сайте. Вы видите только реально свободные окошки — выбрать занятое время не получится.</p></div>
-      <div class="card reveal"><span class="ico">✅</span><h3>Подтверждение сразу</h3><p>Номер записи появляется на экране. А если указать Telegram — напоминание придёт туда же, от нашего бота.</p></div>
-      <div class="card reveal"><span class="ico">🔁</span><h3>Легко перенести</h3><p>На странице «Моя запись» можно перенести или отменить запись — по коду и телефону, без звонков.</p></div>
-      <div class="card reveal"><span class="ico">🔔</span><h3>Напоминание</h3><p>За день до визита напомним клиенту в Telegram, а владельцу — сообщением от бота.</p></div>
-      <div class="card reveal"><span class="ico">💳</span><h3>Оплата на месте</h3><p>Карта, наличные, СБП.</p></div>
-      <div class="card reveal"><span class="ico">☕</span><h3>Если опаздываете</h3><p>Окошко держим 10 минут. Опоздали сильнее — позвоните, мы подберём ближайшее свободное время.</p></div>
+      <div class="card reveal tilt"><span class="ico">⚡</span><h3>Запись за 30 секунд</h3><p>Виджет на сайте. Вы видите только реально свободные окошки — выбрать занятое время не получится.</p></div>
+      <div class="card reveal tilt"><span class="ico">✅</span><h3>Подтверждение сразу</h3><p>Номер записи появляется на экране. А если указать Telegram — напоминание придёт туда же, от нашего бота.</p></div>
+      <div class="card reveal tilt"><span class="ico">🔁</span><h3>Легко перенести</h3><p>На странице «Моя запись» можно перенести или отменить запись — по коду и телефону, без звонков.</p></div>
+      <div class="card reveal tilt"><span class="ico">🔔</span><h3>Напоминание</h3><p>За день до визита напомним клиенту в Telegram, а владельцу — сообщением от бота.</p></div>
+      <div class="card reveal tilt"><span class="ico">💳</span><h3>Оплата на месте</h3><p>Карта, наличные, СБП.</p></div>
+      <div class="card reveal tilt"><span class="ico">☕</span><h3>Если опаздываете</h3><p>Окошко держим 10 минут. Опоздали сильнее — позвоните, мы подберём ближайшее свободное время.</p></div>
     </div>
   </div>
 </section>
@@ -165,10 +196,10 @@
     <h2 class="reveal">Наши мастера</h2>
     <p class="sub reveal">Каждый — практикующий специалист со стажем от 5 лет.</p>
     <div class="grid grid-4">
-      <div class="card master-card reveal"><div class="ava">👩‍🦰</div><h3>Анна</h3><div class="role">Топ-стилист · 12 лет</div><p class="hint">Сложные стрижки и изменения образа</p></div>
-      <div class="card master-card reveal"><div class="ava">👩</div><h3>Мария</h3><div class="role">Колорист · 8 лет</div><p class="hint">Окрашивание, блонд, аэртейч</p></div>
-      <div class="card master-card reveal"><div class="ava">🧔</div><h3>Дмитрий</h3><div class="role">Барбер · 7 лет</div><p class="hint">Мужские стрижки, борода, бритьё</p></div>
-      <div class="card master-card reveal"><div class="ava">👩‍🦱</div><h3>Ольга</h3><div class="role">Универсал · 6 лет</div><p class="hint">Стрижки, укладки, уход</p></div>
+      <div class="card master-card reveal tilt"><div class="ava">👩‍🦰</div><h3>Анна</h3><div class="role">Топ-стилист · 12 лет</div><p class="hint">Сложные стрижки и изменения образа</p></div>
+      <div class="card master-card reveal tilt"><div class="ava">👩</div><h3>Мария</h3><div class="role">Колорист · 8 лет</div><p class="hint">Окрашивание, блонд, аэртейч</p></div>
+      <div class="card master-card reveal tilt"><div class="ava">🧔</div><h3>Дмитрий</h3><div class="role">Барбер · 7 лет</div><p class="hint">Мужские стрижки, борода, бритьё</p></div>
+      <div class="card master-card reveal tilt"><div class="ava">👩‍🦱</div><h3>Ольга</h3><div class="role">Универсал · 6 лет</div><p class="hint">Стрижки, укладки, уход</p></div>
     </div>
   </div>
 </section>
@@ -194,7 +225,7 @@
     <h2 class="reveal">Контакты</h2>
     <p class="sub reveal">Ждём вас каждый день с 7:00 до 21:00.</p>
     <div class="contact-grid">
-      <div class="card contact-list reveal">
+      <div class="card contact-list reveal tilt">
         <div><span class="ico">📍</span><span>г. Москва, ул. Примерная, д. 10, 1 этаж<br><small style="color:var(--muted)">5 минут от метро «Примерная»</small></span></div>
         <div><span class="ico">📞</span><a href="tel:+79001234567"><b>+7 900 123-45-67</b> — звонок или WhatsApp</a></div>
         <div><span class="ico">🕐</span><span>Ежедневно: 7:00 — 21:00, без выходных</span></div>
