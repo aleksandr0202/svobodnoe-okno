@@ -247,6 +247,8 @@ function bindBooking() {
 
   $('bk-name').addEventListener('input', () => $('bk-name').classList.remove('bad'));
   $('bk-phone').addEventListener('input', () => $('bk-phone').classList.remove('bad'));
+  const em = $('bk-email');
+  if (em) em.addEventListener('input', () => em.classList.remove('bad'));
 
   $('bk-submit').addEventListener('click', onSubmit);
   $('bk-reset').addEventListener('click', resetForm);
@@ -268,17 +270,20 @@ async function onSubmit() {
   const digits = phone.replace(/\D/g, '');
   const commentEl = $('bk-comment');
   const comment = commentEl && commentEl.value ? commentEl.value.trim() : '';
+  const emailEl = $('bk-email');
+  const email = emailEl && emailEl.value ? emailEl.value.trim() : '';
 
   let bad = false;
   if (name.length < 2) { nameEl.classList.add('bad'); bad = true; }
   if (digits.length < 10) { phoneEl.classList.add('bad'); bad = true; }
-  if (bad) { showMsg('Укажите имя и телефон — так мы поймём, кого ждать, и сможем предупредить о переносе.', 'err'); return; }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { emailEl.classList.add('bad'); bad = true; }
+  if (bad) { showMsg('Проверьте имя, телефон и email — по ним мы найдём запись и предупредим, если что-то изменится.', 'err'); return; }
 
   if (!state.date || !state.slot) {
     showMsg('Выберите день и свободное окошко.', 'err'); return;
   }
 
-  const payload = {name: name, phone: phone, contact: phone, date: state.date, time: state.slot, comment: comment};
+  const payload = {name: name, phone: phone, contact: phone, email: email, date: state.date, time: state.slot, comment: comment};
 
   sending = true;
   const btn = $('bk-submit');
@@ -301,7 +306,7 @@ async function onSubmit() {
     if (data && data.ok) {
       busySet.add(state.date + '|' + state.slot);
       updateBadge();
-      showSuccess(data.id);
+      showSuccess(data.id, data.emailSent, email);
     } else if (data && data.error === 'SLOT_BUSY') {
       loadBusy(() => { state.slot = null; renderSlots(); renderSummary(); });
       showMsg('Это окошко только что заняли. Выберите, пожалуйста, другое время — список обновлён.', 'err');
@@ -324,6 +329,8 @@ async function onSubmit() {
       showMsg('Это время уже прошло. Выберите, пожалуйста, более позднее время.', 'err');
     } else if (data && data.error === 'VALIDATION') {
       showMsg('Проверьте поля: ' + (data.fields || []).join(', ') + '. Заполните их и попробуйте снова.', 'err');
+    } else if (data && data.error === 'BUSY') {
+      showMsg('Сервер занят — попробуйте, пожалуйста, ещё раз через несколько секунд.', 'err');
     } else {
       showMsg('Не получилось записаться: ' + ((data && data.message) || 'сервер не ответил корректно') +
               '. Попробуйте ещё раз или позвоните: ' + CFG.phone, 'err');
@@ -337,12 +344,28 @@ async function onSubmit() {
   }
 }
 
-function showSuccess(bookingId) {
+function showSuccess(bookingId, emailSent, email) {
   const d = new Date(state.date + 'T00:00:00');
   $('success-details').innerHTML =
     `<div>Запись №<b>${esc(bookingId || '—')}</b></div>` +
     `<div>${d.toLocaleDateString('ru-RU', {weekday:'long', day:'numeric', month:'long'})}, <b>${esc(state.slot)}</b></div>` +
     `<div>Ждём вас по адресу: г. Москва, ул. Примерная, д. 10</div>`;
+
+  const link = $('bk-manage-link');
+  if (link) link.href = 'manage.html' + (bookingId ? '?id=' + encodeURIComponent(bookingId) : '');
+
+  const note = $('success-note');
+  if (note) {
+    if (emailSent) {
+      note.innerHTML = 'Письмо с кодом и ссылкой на управление записью отправлено на <b>' + esc(email) + '</b>. ' +
+        'Перенести или отменить запись можно на странице <a href="manage.html" style="text-decoration:underline">«Моя запись»</a>.';
+    } else if (email) {
+      note.innerHTML = 'Письмо отправить не удалось (сервер не подтвердил отправку). Запишите код: его достаточно, чтобы управлять записью на странице <a href="manage.html" style="text-decoration:underline">«Моя запись»</a>.';
+    } else {
+      note.innerHTML = 'Запись сохранена. Сохраните код записи — по нему и телефону можно перенести или отменить запись на странице <a href="manage.html" style="text-decoration:underline">«Моя запись»</a>.';
+    }
+  }
+
   $('bk').querySelectorAll('.bk-step, .bk-footer').forEach(x => x.style.display = 'none');
   const msgBox = $('bk-msg');
   if (msgBox) msgBox.className = 'msg';
@@ -354,6 +377,7 @@ function resetForm() {
   state.date = null; state.slot = null;
   $('bk-name').value = ''; $('bk-phone').value = '';
   const c = $('bk-comment'); if (c) c.value = '';
+  const e = $('bk-email'); if (e) { e.value = ''; e.classList.remove('bad'); }
   $('bk-name').classList.remove('bad'); $('bk-phone').classList.remove('bad');
   $('bk').querySelectorAll('.bk-step, .bk-footer').forEach(x => x.style.display = '');
   $('bk-success').style.display = 'none';
