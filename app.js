@@ -19,6 +19,9 @@ let busyLoaded = false, busyError = false;
 let schedLoaded = false, schedError = false;
 let sending = false;
 
+/* признак, что JS работает: до него .reveal видим (если скрипт не загрузился — страница не пустая) */
+document.documentElement.classList.add('js');
+
 const $ = id => document.getElementById(id);
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -395,7 +398,7 @@ function resetForm() {
   $('bk').scrollIntoView({behavior:'smooth', block:'start'});
 }
 
-/* ────────── Шапка, меню, анимации ────────── */
+/* ────────── Шапка, меню ────────── */
 function initChrome() {
   const header = $('header');
   if (header) addEventListener('scroll', () => header.classList.toggle('scrolled', scrollY > 10), {passive:true});
@@ -404,15 +407,79 @@ function initChrome() {
     burger.addEventListener('click', () => menu.classList.toggle('open'));
     menu.addEventListener('click', e => { if (e.target.tagName === 'A') menu.classList.remove('open'); });
   }
-  const io = new IntersectionObserver(es => es.forEach(x => {
+}
+
+/* ────────── 3D: появление, наклон карточек, параллакс ────────── */
+const MOTION_OK = !window.matchMedia || !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* появление блоков при прокрутке */
+function initReveal() {
+  const els = document.querySelectorAll('.reveal');
+  if (!els.length) return;
+  if (!MOTION_OK || !('IntersectionObserver' in window)) {
+    els.forEach(el => el.classList.add('in'));
+    return;
+  }
+  const io = new IntersectionObserver(entries => entries.forEach(x => {
     if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target); }
-  }), {threshold:.12});
-  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+  }), {threshold: .12});
+  els.forEach(el => io.observe(el));
+}
+
+/* 3D-наклон карточек за курсором (только на устройствах с мышью) */
+function initTilt() {
+  if (!MOTION_OK) return;
+  const fine = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  if (!fine) return;
+
+  const MAX = 7;   // градусов наклона
+  document.querySelectorAll('.tilt').forEach(card => {
+    card.addEventListener('pointermove', e => {
+      const r = card.getBoundingClientRect();
+      const px = (e.clientX - r.left) / r.width;
+      const py = (e.clientY - r.top) / r.height;
+      card.style.setProperty('--ry', ((px - .5) * 2 * MAX).toFixed(2) + 'deg');
+      card.style.setProperty('--rx', ((.5 - py) * 2 * MAX).toFixed(2) + 'deg');
+      card.style.setProperty('--mx', (px * 100).toFixed(1) + '%');
+      card.style.setProperty('--my', (py * 100).toFixed(1) + '%');
+    });
+    card.addEventListener('pointerleave', () => {
+      card.style.setProperty('--rx', '0deg');
+      card.style.setProperty('--ry', '0deg');
+    });
+  });
+}
+
+/* Параллакс 3D-сцены в hero: лёгкий поворот от курсора и сдвиг при прокрутке */
+function initHeroScene() {
+  const scene = $('scene');
+  if (!scene || !MOTION_OK) return;
+  let px = 0, py = 0, ticking = false;
+
+  function apply() {
+    ticking = false;
+    scene.style.transform = `translateY(var(--par,0px)) rotateX(${(8 + py * -6).toFixed(2)}deg) rotateY(${(px * 10).toFixed(2)}deg)`;
+  }
+  function schedule() { if (!ticking) { ticking = true; requestAnimationFrame(apply); } }
+
+  addEventListener('pointermove', e => {
+    px = (e.clientX / innerWidth - .5) * 2;
+    py = (e.clientY / innerHeight - .5) * 2;
+    schedule();
+  }, {passive: true});
+
+  addEventListener('scroll', () => {
+    scene.style.setProperty('--par', Math.min(80, scrollY * .08).toFixed(1) + 'px');
+  }, {passive: true});
 }
 
 /* ────────── Старт ────────── */
 document.addEventListener('DOMContentLoaded', () => {
   initChrome();
+  initReveal();
+  initTilt();
+  initHeroScene();
+
   if (!$('bk')) return;
 
   renderDates(); renderSlots(); renderSummary();
