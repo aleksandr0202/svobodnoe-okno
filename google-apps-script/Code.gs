@@ -3,22 +3,25 @@
  *
  * Владелец в админке (admin.html) открывает дни и время приёма.
  * Клиент на сайте (index.html) выбирает окошко, оставляет имя, телефон
- * и (по желанию) email. Владельцу приходит уведомление в Telegram,
- * клиенту — письмо с кодом записи и ссылкой на manage.html, где запись
- * можно перенести или отменить.
+ * и (по желанию) ник Telegram. Владельцу о новой записи приходит сообщение
+ * от бота Telegram. Клиент на странице manage.html находит свою запись
+ * по коду и телефону, переносит или отменяет её и подключает напоминания
+ * в Telegram (бот пишет ему за день до визита).
  *
  * Листы таблицы:
- *   Bookings   — id, created, date, time, name, contact, email, comment, status, reminded
+ *   Bookings   — id, created, date, time, name, contact, telegram, tgchat, comment, status, reminded
  *   Exceptions — date, enabled, slots, note
  *
- * GET:  ?action=ping | schedule | busy | admin&token=PIN
- * POST: {name, phone, email, date, time, comment}                 — новая запись
- *       {action:'lookup', id, phone}                               — найти свою запись
- *       {action:'cancelByClient', id, phone}                       — отменить
- *       {action:'rescheduleByClient', id, phone, date, time}       — перенести
+ * GET:  ?action=ping | schedule | busy | botinfo | admin&token=PIN
+ * POST: {name, phone, telegram, date, time, comment}                — новая запись
+ *       {action:'lookup', id, phone}                                — найти свою запись
+ *       {action:'cancelByClient', id, phone}                        — отменить
+ *       {action:'rescheduleByClient', id, phone, date, time}        — перенести
  *       {action:'saveExceptions'|'cancelBooking'|'restoreBooking', token, ...} — владелец
+ *       Telegram-обновления (вебхук бота)                           — /start <код> подключает напоминания
  *
- * Напоминания: функции sendReminders() и installReminders() — запустить один раз.
+ * Один раз после вставки: installReminders() (ежедневные напоминания)
+ * и installWebhook() (если хотите, чтобы клиент подключал напоминания в Telegram).
  */
 
 /* ═══════════════════ НАСТРОЙКИ ═══════════════════ */
@@ -39,11 +42,7 @@ const SETTINGS = {
   TELEGRAM_BOT_TOKEN: 'PASTE_BOT_TOKEN',
   TELEGRAM_CHAT_ID: 'PASTE_CHAT_ID',
 
-  // Почта владельца (дублирует уведомление, если SEND_EMAIL = true)
-  OWNER_EMAIL: 'PASTE_OWNER_EMAIL',
-  SEND_EMAIL: false,
-
-  // Адрес сайта — из него строятся ссылки в письмах клиенту
+  // Адрес сайта — из него строятся ссылки на manage.html
   SITE_URL: 'https://aleksandr0202.github.io/svobodnoe-okno/',
 
   // Часовой пояс, в котором записаны даты
@@ -73,7 +72,7 @@ function propBool_(name) {
 }
 
 /* Колонки листа записей. Старая таблица может быть шире — данные читаются по именам колонок. */
-const HEADER = ['id', 'created', 'date', 'time', 'name', 'contact', 'email', 'comment', 'status', 'reminded'];
+const HEADER = ['id', 'created', 'date', 'time', 'name', 'contact', 'telegram', 'tgchat', 'comment', 'status', 'reminded'];
 const EXC_HEADER = ['date', 'enabled', 'slots', 'note'];
 
 const STATUS_NEW = 'new';
@@ -203,6 +202,15 @@ function isSlotTaken_(rows, date, time, exceptId) {
   });
 }
 
+/* Ник Telegram: '@nick', 'nick', 't.me/nick' → '@nick'; '' — пусто; null — некорректно */
+function normalizeTelegram_(v) {
+  let s = String(v === null || v === undefined ? '' : v).trim();
+  if (!s) return '';
+  s = s.replace(/^https?:\/\/(t\.me|telegram\.me)\//i, '').replace(/^@/, '').replace(/\/+$/, '');
+  if (!/^[A-Za-z0-9_]{4,32}$/.test(s)) return null;
+  return '@' + s;
+}
+
 /* ═══════════════════ doGet ═══════════════════ */
 
 function doGet(e) {
@@ -213,6 +221,10 @@ function doGet(e) {
     const action = p.action || 'busy';
 
     if (action === 'ping') return out_({ ok: true, pong: true, time: nowIso_() }, callback);
+
+    if (action === 'botinfo') {
+      return out_({ ok: true, bot: botUsername_(), time: nowIso_() }, callback);
+    }
 
     if (action === 'schedule') {
       const ex = readExceptions_();
@@ -264,12 +276,21 @@ function doGet(e) {
 /* ═══════════════════ doPost ═══════════════════ */
 
 function doPost(e) {
+  const p = (e && e.parameter) || {};
+
   let data;
   try {
     const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
     data = JSON.parse(raw);
   } catch (err) {
     return out_({ ok: false, error: 'BAD_JSON', message: 'Некорректный формат запроса' });
+  }
+
+  /* Обновление от Telegram (вебхук бота) */
+  if (data && data.update_id) {
+    const secret = PropertiesService.getScriptProperties().getProperty('WEBHOOK_SECRET');
+    if (secret && p.secret !== secret) return out_({ ok: true });
+    return handleTelegramUpdate_(data);
   }
 
   const action = clean_(data.action);
@@ -283,11 +304,12 @@ function doPost(e) {
   return out_(createBooking_(data));
 }
 
-/* Новая запись: {date, time, name, phone, email, comment} */
+/* Новая запись: {date, time, name, phone, telegram, comment} */
 function createBooking_(data) {
   const name = clean_(data.name).slice(0, 80);
   const contact = clean_(data.phone || data.contact).slice(0, 60);
-  const email = clean_(data.email).slice(0, 120);
+  const telegramRaw = clean_(data.telegram || data.tg).slice(0, 120);
+  const telegram = normalizeTelegram_(telegramRaw);
   const date = clean_(data.date).slice(0, 10);
   const time = clean_(data.time).slice(0, 5);
   const comment = clean_(data.comment).slice(0, 300);
@@ -295,9 +317,9 @@ function createBooking_(data) {
   const problems = [];
   if (name.length < 2) problems.push('name');
   if (!/^\d{10,15}$/.test(contact.replace(/\D/g, ''))) problems.push('phone');
+  if (telegramRaw && telegram === null) problems.push('telegram');
   if (!isValidDateStr_(date)) problems.push('date');
   if (!/^\d{2}:\d{2}$/.test(time)) problems.push('time');
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) problems.push('email');
   if (problems.length) {
     return { ok: false, error: 'VALIDATION', fields: problems, message: 'Заполните обязательные поля' };
   }
@@ -325,9 +347,9 @@ function createBooking_(data) {
     const id = 'B-' + Utilities.formatDate(new Date(), prop_('TIMEZONE'), 'yyMMdd') + '-' +
       time.replace(':', '') + '-' + Math.floor(1000 + Math.random() * 9000);
 
-    booking = { id: id, date: date, time: time, name: name, contact: contact, email: email, comment: comment };
+    booking = { id: id, date: date, time: time, name: name, contact: contact, telegram: telegram || '', tgchat: '', comment: comment };
     appendBooking_(booking);
-    result = { ok: true, id: id, date: date, time: time, emailSent: false };
+    result = { ok: true, id: id, date: date, time: time };
 
   } catch (err) {
     result = { ok: false, error: 'SERVER', message: String(err && err.message || err) };
@@ -335,11 +357,9 @@ function createBooking_(data) {
     if (locked) lock.releaseLock();
   }
 
-  /* Уведомления — уже без лока */
+  /* Уведомление владельцу — уже без лока */
   if (booking) {
     try { notifyTelegram_(booking, 'new'); } catch (e1) {}
-    try { notifyOwnerEmail_(booking); } catch (e2) {}
-    try { result.emailSent = !!notifyClientEmail_(booking, 'created'); } catch (e3) {}
   }
   return result;
 }
@@ -356,7 +376,9 @@ function samePhone_(a, b) {
 function publicBooking_(b) {
   return {
     id: b.id, date: b.date, time: b.time, name: b.name,
-    status: b.status, comment: b.comment, email: b.email
+    status: b.status, comment: b.comment,
+    telegram: b.telegram || '',
+    tgConnected: !!b.tgchat
   };
 }
 
@@ -371,7 +393,12 @@ function clientLookup_(data) {
   if (!found || !samePhone_(found.booking.contact, phone)) {
     return { ok: false, error: 'NOT_FOUND', message: 'Запись с таким кодом и телефоном не найдена' };
   }
-  return { ok: true, booking: publicBooking_(found.booking), time: nowIso_() };
+  return {
+    ok: true,
+    booking: publicBooking_(found.booking),
+    bot: botUsername_(),
+    time: nowIso_()
+  };
 }
 
 function cancelByClient_(data) {
@@ -400,7 +427,7 @@ function cancelByClient_(data) {
     }
 
     updateBookingFields_(b.id, { status: STATUS_CANCELLED, reminded: '' });
-    changed = { id: b.id, date: b.date, time: b.time, name: b.name, contact: b.contact, email: b.email, comment: b.comment };
+    changed = { id: b.id, date: b.date, time: b.time, name: b.name, contact: b.contact, telegram: b.telegram, tgchat: b.tgchat, comment: b.comment };
     res = { ok: true, booking: publicBooking_(Object.assign({}, b, { status: STATUS_CANCELLED })) };
   } catch (err) {
     res = { ok: false, error: 'SERVER', message: String(err && err.message || err) };
@@ -410,7 +437,7 @@ function cancelByClient_(data) {
 
   if (changed) {
     try { notifyTelegram_(changed, 'cancelled'); } catch (e1) {}
-    try { notifyClientEmail_(changed, 'cancelled'); } catch (e2) {}
+    try { notifyClientTelegram_(changed, 'cancelled'); } catch (e2) {}
   }
   return res;
 }
@@ -450,6 +477,9 @@ function rescheduleByClient_(data) {
     if (b.date === date && b.time === time) {
       return { ok: true, booking: publicBooking_(b), unchanged: true };
     }
+    if (b.date < todayStr_() || (b.date === todayStr_() && b.time <= nowHm_())) {
+      return { ok: false, error: 'DATE_PAST', message: 'Запись уже прошла — перенести её нельзя' };
+    }
 
     const rows = readBookings_();
     if (isSlotTaken_(rows, date, time, b.id)) {
@@ -458,7 +488,7 @@ function rescheduleByClient_(data) {
 
     old = { date: b.date, time: b.time };
     updateBookingFields_(b.id, { date: date, time: time, reminded: '' });
-    changed = { id: b.id, date: date, time: time, name: b.name, contact: b.contact, email: b.email, comment: b.comment };
+    changed = { id: b.id, date: date, time: time, name: b.name, contact: b.contact, telegram: b.telegram, tgchat: b.tgchat, comment: b.comment };
     res = { ok: true, booking: publicBooking_(Object.assign({}, b, { date: date, time: time })) };
   } catch (err) {
     res = { ok: false, error: 'SERVER', message: String(err && err.message || err) };
@@ -468,7 +498,7 @@ function rescheduleByClient_(data) {
 
   if (changed) {
     try { notifyTelegram_(changed, 'moved', old); } catch (e1) {}
-    try { notifyClientEmail_(changed, 'moved', old); } catch (e2) {}
+    try { notifyClientTelegram_(changed, 'moved', old); } catch (e2) {}
   }
   return res;
 }
@@ -541,6 +571,14 @@ function setBookingStatus_(data, status) {
 
     const found = findBookingRow_(id);
     if (!found) return { ok: false, error: 'NOT_FOUND', message: 'Запись не найдена' };
+    const b = found.booking;
+
+    if (status === STATUS_NEW && b.status === STATUS_CANCELLED) {
+      const rows = readBookings_();
+      if (isSlotTaken_(rows, b.date, b.time, b.id)) {
+        return { ok: false, error: 'SLOT_BUSY', message: 'Окошко уже занято другой записью — вернуть нельзя' };
+      }
+    }
 
     updateBookingFields_(id, { status: status });
     return { ok: true, id: id, status: status, time: nowIso_() };
@@ -549,6 +587,183 @@ function setBookingStatus_(data, status) {
   } finally {
     if (locked) lock.releaseLock();
   }
+}
+
+/* ═══════════════════ Telegram ═══════════════════ */
+
+function tgToken_() {
+  const t = String(prop_('TELEGRAM_BOT_TOKEN') || '').trim();
+  if (!t || t.indexOf('PASTE_') === 0) return '';
+  return t;
+}
+function tgOwnerChat_() {
+  const c = String(prop_('TELEGRAM_CHAT_ID') || '').trim();
+  if (!c || c.indexOf('PASTE_') === 0) return '';
+  return c;
+}
+
+function tgApi_(method) {
+  const token = tgToken_();
+  if (!token) return null;
+  try {
+    const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, { muteHttpExceptions: true });
+    const data = JSON.parse(res.getContentText());
+    return data && data.ok ? data.result : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function botUsername_() {
+  const me = tgApi_('getMe');
+  return (me && me.username) ? String(me.username) : '';
+}
+
+function tgSend_(chatId, text) {
+  const token = tgToken_();
+  if (!token || !chatId) return false;
+  try {
+    UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({ chat_id: String(chatId), text: text, parse_mode: 'HTML' }),
+      muteHttpExceptions: true
+    });
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/* Сообщение владельцу о новой записи / отмене / переносе / напоминании */
+function notifyTelegram_(b, kind, old) {
+  const chatId = tgOwnerChat_();
+  if (!chatId || !tgToken_()) return;
+
+  let title = 'Новая запись';
+  if (kind === 'cancelled') title = 'Клиент отменил запись';
+  if (kind === 'moved') title = 'Клиент перенёс запись';
+  if (kind === 'reminder') title = 'Напоминание: запись завтра';
+
+  const lines = [
+    '<b>' + title + '</b>',
+    'Дата: ' + escHtml_(b.date) + ' в ' + escHtml_(b.time),
+    'Клиент: ' + escHtml_(b.name),
+    'Контакт: ' + escHtml_(b.contact)
+  ];
+  if (kind === 'moved' && old) lines.push('Было: ' + escHtml_(old.date) + ' в ' + escHtml_(old.time));
+  if (b.telegram) lines.push('Telegram: ' + escHtml_(b.telegram) + (b.tgchat ? ' ✅ напоминания' : ''));
+  if (b.comment) lines.push('Комментарий: ' + escHtml_(b.comment));
+  lines.push('Код: ' + escHtml_(b.id));
+
+  tgSend_(chatId, lines.join('\n'));
+}
+
+/* Сообщение клиенту в Telegram — только если он подключил напоминания (/start <код>) */
+function notifyClientTelegram_(b, kind, old) {
+  if (!b || !b.tgchat) return false;
+
+  const lines = [];
+  if (kind === 'cancelled') {
+    lines.push('Ваша запись на ' + escHtml_(b.date) + ' в ' + escHtml_(b.time) + ' отменена.');
+    lines.push('Код записи: ' + escHtml_(b.id));
+    lines.push('Если хотите записаться снова — выберите другое время на сайте.');
+  } else if (kind === 'moved') {
+    lines.push('Ваша запись перенесена.');
+    if (old) lines.push('Было: ' + escHtml_(old.date) + ' в ' + escHtml_(old.time));
+    lines.push('Стало: ' + escHtml_(b.date) + ' в ' + escHtml_(b.time));
+    lines.push('Код записи: ' + escHtml_(b.id));
+  } else if (kind === 'reminder') {
+    lines.push('<b>Напоминание</b>');
+    lines.push('Вы записаны на ' + escHtml_(b.date) + ' в ' + escHtml_(b.time) + '.');
+    lines.push('Код записи: ' + escHtml_(b.id));
+    if (b.comment) lines.push('Комментарий: ' + escHtml_(b.comment));
+    lines.push('Если не сможете прийти — отмените или перенесите запись на странице «Моя запись».');
+  } else {
+    return false;
+  }
+
+  return tgSend_(b.tgchat, lines.join('\n'));
+}
+
+/**
+ * Обновления от Telegram (вебхук).
+ * /start <код записи> — подключает напоминания клиента; /start без кода — присылает chat_id (для настройки).
+ * /stop — отключает напоминания для этого чата.
+ */
+function handleTelegramUpdate_(update) {
+  const msg = update.message || update.edited_message;
+  if (!msg || !msg.chat || !msg.text) return out_({ ok: true });
+
+  const chatId = String(msg.chat.id);
+  const text = String(msg.text).trim();
+  const cmd = text.split(/\s+/)[0].replace(/@\S+$/, '').toLowerCase();
+  const arg = text.split(/\s+/)[1] || '';
+
+  if (cmd === '/start') {
+    if (!arg) {
+      tgSend_(chatId, 'Здравствуйте! Это бот «Свободное Окно».\n\nВаш chat_id: <code>' + escHtml_(chatId) + '</code>\n\n' +
+        'Чтобы подключить напоминания о записи, откройте страницу «Моя запись» на сайте и нажмите там кнопку «Подключить напоминания».');
+      return out_({ ok: true });
+    }
+    const found = findBookingRow_(arg);
+    if (!found) {
+      tgSend_(chatId, 'Запись с кодом ' + escHtml_(arg) + ' не найдена. Проверьте код на странице «Моя запись».');
+      return out_({ ok: true });
+    }
+    const b = found.booking;
+    if (b.status === STATUS_CANCELLED) {
+      tgSend_(chatId, 'Эта запись отменена. Если хотите записаться снова — выберите время на сайте.');
+      return out_({ ok: true });
+    }
+    const nickname = msg.from && msg.from.username ? '@' + msg.from.username : '';
+    const patch = { tgchat: chatId };
+    if (!b.telegram && nickname) patch.telegram = nickname;
+    updateBookingFields_(b.id, patch);
+    tgSend_(chatId, 'Готово — напоминания подключены.\n\nЗапись: ' + escHtml_(b.date) + ' в ' + escHtml_(b.time) + '.\n' +
+      'Код: ' + escHtml_(b.id) + '\n\nЗа день до визита я пришлю напоминание.');
+    return out_({ ok: true });
+  }
+
+  if (cmd === '/stop') {
+    const rows = readBookings_().filter(function (r) { return String(r.tgchat) === chatId; });
+    rows.forEach(function (r) { updateBookingFields_(r.id, { tgchat: '' }); });
+    tgSend_(chatId, 'Напоминания отключены. Чтобы включить снова — нажмите кнопку «Подключить напоминания» на странице «Моя запись».');
+    return out_({ ok: true });
+  }
+
+  tgSend_(chatId, 'Не понял команду. Откройте страницу «Моя запись» на сайте — там можно подключить напоминания.');
+  return out_({ ok: true });
+}
+
+/** Один раз запустить: вебхук бота, чтобы клиент мог подключать напоминания командой /start <код>. */
+function installWebhook() {
+  const token = tgToken_();
+  if (!token) { Logger.log('Не задан TELEGRAM_BOT_TOKEN'); return; }
+  const url = ScriptApp.getService().getUrl() + '?secret=' + webhookSecret_(true);
+  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/setWebhook', {
+    method: 'post',
+    payload: { url: url, allowed_updates: JSON.stringify(['message']) },
+    muteHttpExceptions: true
+  });
+  Logger.log(res.getContentText());
+}
+
+function removeWebhook() {
+  const token = tgToken_();
+  if (!token) return;
+  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/deleteWebhook', { muteHttpExceptions: true });
+  Logger.log(res.getContentText());
+}
+
+function webhookSecret_(createIfMissing) {
+  const props = PropertiesService.getScriptProperties();
+  let s = props.getProperty('WEBHOOK_SECRET');
+  if (!s && createIfMissing) {
+    s = Utilities.getUuid().replace(/-/g, '').slice(0, 24);
+    props.setProperty('WEBHOOK_SECRET', s);
+  }
+  return s || '';
 }
 
 /* ═══════════════════ Открытые даты ═══════════════════ */
@@ -632,7 +847,7 @@ function getBookingsSheet_() {
     sh.setFrozenRows(1);
     sh.getRange(1, 1, 1, HEADER.length).setFontWeight('bold');
   } else {
-    ensureColumns_(sh, ['email', 'reminded']);
+    ensureColumns_(sh, ['telegram', 'tgchat', 'reminded']);
   }
   return sh;
 }
@@ -663,7 +878,8 @@ function appendBooking_(b) {
     time: b.time,
     name: b.name,
     contact: b.contact,
-    email: b.email || '',
+    telegram: b.telegram || '',
+    tgchat: b.tgchat || '',
     comment: b.comment || '',
     status: STATUS_NEW,
     reminded: ''
@@ -687,7 +903,8 @@ function rowToBooking_(r, idx, tz) {
     time: t instanceof Date ? Utilities.formatDate(t, tz, 'HH:mm') : String(t || '').trim().slice(0, 5),
     name: String(pick('name') || '').trim(),
     contact: String(pick('contact') || '').trim(),
-    email: String(pick('email') || '').trim(),
+    telegram: String(pick('telegram') || '').trim(),
+    tgchat: String(pick('tgchat') || '').trim(),
     comment: String(pick('comment') || '').trim(),
     status: String(pick('status') || STATUS_NEW).trim(),
     reminded: String(pick('reminded') || '').trim()
@@ -743,159 +960,40 @@ function updateBookingFields_(id, patch) {
   return true;
 }
 
-/* ═══════════════════ Уведомления ═══════════════════ */
-
-function siteUrl_() {
-  const u = String(prop_('SITE_URL') || '').trim();
-  if (!u || u.indexOf('PASTE_') === 0) return '';
-  return u.charAt(u.length - 1) === '/' ? u : u + '/';
-}
-
-function notifyTelegram_(b, kind, old) {
-  const token = prop_('TELEGRAM_BOT_TOKEN');
-  const chatId = prop_('TELEGRAM_CHAT_ID');
-  if (!token || !chatId) return;
-  if (String(token).indexOf('PASTE_') === 0 || String(chatId).indexOf('PASTE_') === 0) return;
-
-  let title = 'Новая запись';
-  if (kind === 'cancelled') title = 'Клиент отменил запись';
-  if (kind === 'moved') title = 'Клиент перенёс запись';
-  if (kind === 'reminder') title = 'Напоминание: запись завтра';
-
-  const lines = [
-    '<b>' + title + '</b>',
-    'Дата: ' + escHtml_(b.date) + ' в ' + escHtml_(b.time),
-    'Клиент: ' + escHtml_(b.name),
-    'Контакт: ' + escHtml_(b.contact)
-  ];
-  if (kind === 'moved' && old) lines.push('Было: ' + escHtml_(old.date) + ' в ' + escHtml_(old.time));
-  if (b.comment) lines.push('Комментарий: ' + escHtml_(b.comment));
-  if (b.email) lines.push('Почта: ' + escHtml_(b.email));
-  lines.push('Код: ' + escHtml_(b.id));
-
-  UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
-    method: 'post',
-    contentType: 'application/json',
-    payload: JSON.stringify({ chat_id: chatId, text: lines.join('\n'), parse_mode: 'HTML' }),
-    muteHttpExceptions: true
-  });
-}
-
-function notifyOwnerEmail_(b) {
-  if (!propBool_('SEND_EMAIL')) return;
-  const to = prop_('OWNER_EMAIL');
-  if (!to || String(to).indexOf('PASTE_') === 0) return;
-  MailApp.sendEmail({
-    to: to,
-    subject: 'Новая запись: ' + b.date + ' ' + b.time,
-    body: [
-      'Имя: ' + b.name,
-      'Контакт: ' + b.contact,
-      b.email ? 'Почта: ' + b.email : '',
-      'Дата и время: ' + b.date + ' ' + b.time,
-      b.comment ? 'Комментарий: ' + b.comment : '',
-      'Код записи: ' + b.id
-    ].filter(Boolean).join('\n')
-  });
-}
-
-/* Письмо клиенту: подтверждение, отмена, перенос, напоминание */
-function notifyClientEmail_(b, kind, old) {
-  const to = String(b.email || '').trim();
-  if (!to) return false;
-
-  const site = siteUrl_();
-  const manage = site ? site + 'manage.html?id=' + encodeURIComponent(b.id) : '';
-  const when = b.date + ' в ' + b.time;
-
-  let subject, lines;
-  if (kind === 'created') {
-    subject = 'Вы записаны: ' + when;
-    lines = [
-      'Здравствуйте, ' + b.name + '!',
-      '',
-      'Ваша запись принята: ' + when + '.',
-      'Код записи: ' + b.id,
-      '',
-      'Если планы изменятся, запись можно перенести или отменить:',
-      manage ? manage : '(ссылка на страницу управления)',
-      'Понадобятся код записи и телефон, на который записывались.',
-      '',
-      'За день до визита мы пришлём напоминание.'
-    ];
-  } else if (kind === 'cancelled') {
-    subject = 'Запись отменена: ' + when;
-    lines = [
-      'Здравствуйте, ' + b.name + '!',
-      '',
-      'Запись на ' + when + ' отменена. Окошко снова свободно.',
-      'Код записи: ' + b.id,
-      '',
-      'Если хотите записаться снова — выберите другое время на сайте:',
-      site
-    ];
-  } else if (kind === 'moved') {
-    subject = 'Запись перенесена: ' + when;
-    lines = [
-      'Здравствуйте, ' + b.name + '!',
-      '',
-      'Запись перенесена: было ' + (old ? (old.date + ' в ' + old.time) : '—') + ', стало ' + when + '.',
-      'Код записи: ' + b.id,
-      '',
-      'Перенести или отменить запись снова:',
-      manage
-    ];
-  } else if (kind === 'reminder') {
-    subject = 'Напоминание: вы записаны на ' + when;
-    lines = [
-      'Здравствуйте, ' + b.name + '!',
-      '',
-      'Напоминаем о записи: ' + when + '.',
-      'Код записи: ' + b.id,
-      '',
-      'Если не сможете прийти — отмените или перенесите запись:',
-      manage
-    ];
-  } else {
-    return false;
-  }
-
-  lines.push('', '— Свободное Окно');
-  MailApp.sendEmail({ to: to, subject: subject, body: lines.join('\n') });
-  return true;
-}
-
 /* ═══════════════════ Напоминания (триггер) ═══════════════════ */
 
 /**
- * Рассылает напоминания на завтра: клиенту на почту и владельцу в Telegram.
- * Запускается триггером раз в день (см. installReminders), либо вручную кнопкой Run.
+ * Рассылает напоминания на завтра: клиенту в Telegram (если подключил)
+ * и владельцу в Telegram. Запускается триггером раз в день (installReminders),
+ * либо вручную кнопкой Run.
  */
 function sendReminders() {
   const tomorrow = addDaysIso_(todayStr_(), 1);
   const rows = readBookings_();
-  let sent = 0;
+  let sentClient = 0, sentOwner = 0;
 
   rows.forEach(function (b) {
     if (b.status === STATUS_CANCELLED) return;
     if (b.date !== tomorrow) return;
     if (b.reminded === 'sent') return;
 
-    try { notifyClientEmail_(b, 'reminder'); } catch (e1) {}
-    try { notifyTelegram_(b, 'reminder'); } catch (e2) {}
+    if (b.tgchat) {
+      try { if (notifyClientTelegram_(b, 'reminder')) sentClient++; } catch (e1) {}
+    }
+    try { notifyTelegram_(b, 'reminder'); sentOwner++; } catch (e2) {}
     updateBookingFields_(b.id, { reminded: 'sent' });
-    sent++;
   });
 
-  Logger.log('Напоминаний отправлено: ' + sent + ' (на ' + tomorrow + ')');
-  return sent;
+  Logger.log('Напоминаний на ' + tomorrow + ': клиентам — ' + sentClient + ', владельцу — ' + sentOwner);
+  return sentClient;
 }
 
 /** Один раз запустить в редакторе: включает ежедневную проверку напоминаний (~10:00). */
 function installReminders() {
   removeReminders();
   ScriptApp.newTrigger('sendReminders').timeBased().everyDays(1).atHour(10).create();
-  Logger.log('Напоминания включены: каждый день около 10:00.');
+  ScriptApp.newTrigger('sendReminders').timeBased().everyDays(1).atHour(18).create();
+  Logger.log('Напоминания включены: каждый день около 10:00 и 18:00.');
 }
 
 function removeReminders() {
@@ -944,12 +1042,12 @@ function testSetup() {
   Logger.log('Колонки: ' + sheetHeader_(sh).join(', '));
   Logger.log('SPREADSHEET_ID: ' + prop_('SPREADSHEET_ID'));
   Logger.log('ADMIN_TOKEN заполнен: ' + (!!prop_('ADMIN_TOKEN') && String(prop_('ADMIN_TOKEN')).indexOf('PASTE_') !== 0));
-  Logger.log('Telegram настроен: ' + (!!prop_('TELEGRAM_BOT_TOKEN') && String(prop_('TELEGRAM_BOT_TOKEN')).indexOf('PASTE_') !== 0));
-  Logger.log('Ссылка на сайт в письмах: ' + (siteUrl_() || 'НЕ ЗАДАНА (SITE_URL)'));
+  Logger.log('Telegram: токен ' + (tgToken_() ? 'задан' : 'НЕ задан') + ', chat владельца ' + (tgOwnerChat_() ? 'задан' : 'НЕ задан') + ', бот @' + (botUsername_() || '—'));
+  Logger.log('Вебхук бота: ' + (tgToken_() ? String(tgApi_('getWebhookInfo') && tgApi_('getWebhookInfo').url || 'не установлен (запустите installWebhook)') : '—'));
 
   let triggers = 0;
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sendReminders') triggers++; });
-  Logger.log('Триггер напоминаний: ' + (triggers ? 'включён' : 'не установлен (запустите installReminders)') + '.');
+  Logger.log('Триггер напоминаний: ' + (triggers ? 'включён (' + triggers + ')' : 'не установлен (запустите installReminders)') + '.');
 
   const ex = readExceptions_();
   const dates = Object.keys(ex).sort().filter(function (d) { return d >= todayStr_(); });
