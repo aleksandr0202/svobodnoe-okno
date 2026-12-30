@@ -37,7 +37,7 @@
   <div class="wrap hero-inner">
     <div class="badge"><span class="dot"></span> <span id="hero-badge-text">Онлайн-запись работает круглосуточно</span></div>
     <h1>Запись в парикмахерскую — <span class="accent">за 30 секунд, без звонков</span></h1>
-    <p class="lead">Выбирайте услугу, мастера и свободное окошко прямо на сайте. Подтверждение увидите сразу на экране — мы сохраним запись за вами.</p>
+    <p class="lead">Выбирайте свободное окошко прямо на сайте. Подтверждение увидите сразу на экране — мы сохраним запись за вами.</p>
     <div class="hero-actions">
       <a href="#booking" class="btn btn-primary">Выбрать свободное окошко →</a>
       <a href="#prices" class="btn btn-ghost">Смотреть прайс</a>
@@ -54,34 +54,23 @@
 <section id="booking">
   <div class="wrap">
     <h2 class="reveal">Онлайн-запись</h2>
-    <p class="sub reveal">Пять коротких шагов. В списке дней — только те, когда мы работаем. Серые окошки уже заняты, жёлтым подсвечивается выбранное время.</p>
+    <p class="sub reveal">Три коротких шага. В списке дней — только те, когда мы работаем. Серые окошки уже заняты, жёлтым подсвечивается выбранное время.</p>
 
     <div class="booking-card reveal" id="bk">
-      <!-- Шаг 1: услуга -->
+      <!-- Шаг 1: дата -->
       <div class="bk-step">
-        <h4><b>1</b> · Выберите услугу</h4>
-        <div class="opts" id="service-list"></div>
-      </div>
-      <!-- Шаг 2: мастер -->
-      <div class="bk-step">
-        <h4><b>2</b> · Выберите мастера</h4>
-        <div class="opts masters" id="master-list"></div>
-      </div>
-      <!-- Шаг 3: дата -->
-      <div class="bk-step">
-        <h4><b>3</b> · Выберите дату</h4>
+        <h4><b>1</b> · Выберите день</h4>
         <div class="dates" id="date-list"></div>
         <div class="hint" id="busy-status"></div>
       </div>
-      <!-- Шаг 4: время -->
+      <!-- Шаг 2: время -->
       <div class="bk-step">
-        <h4><b>4</b> · Свободные окошки</h4>
+        <h4><b>2</b> · Свободные окошки</h4>
         <div class="slots" id="slot-list"></div>
-        <div class="hint">Время указано для выбранной даты. Длительность услуги: <span id="dur-hint">—</span></div>
       </div>
-      <!-- Шаг 5: контакты -->
+      <!-- Шаг 3: контакты -->
       <div class="bk-step" id="form-block">
-        <h4><b>5</b> · Ваши данные</h4>
+        <h4><b>3</b> · Ваши данные</h4>
         <div class="bk-form">
           <div class="field">
             <label for="bk-name">Имя</label>
@@ -95,14 +84,14 @@
         </div>
         <div class="field" style="margin-top:12px">
           <label for="bk-comment">Комментарий (необязательно)</label>
-          <input id="bk-comment" type="text" maxlength="300" placeholder="Например: длина волос, пожелания к стрижке">
+          <input id="bk-comment" type="text" maxlength="300" placeholder="Например: пожелания к стрижке">
         </div>
         <div class="msg" id="bk-msg" role="status" aria-live="polite"></div>
         <div class="hint">Нажимая «Записаться», вы соглашаетесь на обработку персональных данных.</div>
       </div>
       <!-- Итог -->
       <div class="bk-footer">
-        <div class="bk-summary" id="bk-summary">Выберите услугу, мастера и время ↓</div>
+        <div class="bk-summary" id="bk-summary">Выберите день и время ↓</div>
       </div>
       <!-- Успех -->
       <div class="bk-success" id="bk-success" style="display:none">
@@ -113,7 +102,7 @@
         <button class="btn btn-ghost" id="bk-reset">Записаться ещё раз</button>
       </div>
     </div>
-    <p class="hint" style="margin-top:14px">Владелец салона: <a href="admin.html" style="text-decoration:underline">все записи →</a></p>
+    <p class="hint" style="margin-top:14px">Владелец салона: <a href="admin.html" style="text-decoration:underline">календарь записей →</a></p>
   </div>
 </section>
 
@@ -121,7 +110,7 @@
 <section id="prices" style="padding-top:0">
   <div class="wrap">
     <h2 class="reveal">Прайс-лист</h2>
-    <p class="sub reveal">Цены финальные — без скрытых доплат. Точная стоимость фиксируется при онлайн-записи.</p>
+    <p class="sub reveal">Цены финальные — без скрытых доплат.</p>
     <div class="price-cols">
       <div class="price-group reveal">
         <h3>✂️ Стрижки</h3>
@@ -154,8 +143,8 @@
       <div class="card reveal"><span class="ico">⚡</span><h3>Запись за 30 секунд</h3><p>Виджет на сайте. Вы видите только реально свободные окошки — выбрать занятое время не получится.</p></div>
       <div class="card reveal"><span class="ico">✅</span><h3>Подтверждение сразу</h3><p>Номер записи появляется на экране, а мы получаем заявку мгновенно и уже ждём вас в назначенное время.</p></div>
       <div class="card reveal"><span class="ico">🕐</span><h3>Работаем с 7:00</h3><p>Успеете привести ребёнка перед школой или постричься перед работой. До 21:00 — тоже принимаем.</p></div>
-      <div class="card reveal"><span class="ico">👤</span><h3>Свой мастер</h3><p>Записывайтесь к любимому мастеру или выбирайте «Любой мастер» — подберём того, кто свободен.</p></div>
-      <div class="card reveal"><span class="ico">💳</span><h3>Оплата на месте</h3><p>Карта, наличные, СБП. Стоимость фиксируется в записи и не меняется в кресле.</p></div>
+      <div class="card reveal"><span class="ico">👤</span><h3>Ваш мастер</h3><p>Постоянные мастера, но записаться можно на любое свободное окошко — не нужно выбирать конкретного.</p></div>
+      <div class="card reveal"><span class="ico">💳</span><h3>Оплата на месте</h3><p>Карта, наличные, СБП.</p></div>
       <div class="card reveal"><span class="ico">☕</span><h3>Если опаздываете</h3><p>Окошко держим 10 минут. Опоздали сильнее — позвоните, мы подберём ближайшее свободное время.</p></div>
     </div>
   </div>
@@ -182,8 +171,7 @@
     <p class="sub reveal">Не нашли ответ — позвоните: +7 900 123-45-67.</p>
     <div class="faq">
       <details class="reveal"><summary>Можно ли перенести или отменить запись?</summary><p>Да, бесплатно и в любой момент — по телефону. Просим предупредить минимум за 2 часа, чтобы окошко досталось другому клиенту.</p></details>
-      <details class="reveal"><summary>Как понять, сколько займёт услуга?</summary><p>Длительность указана рядом с каждой услугой в прайсе и в виджете записи.</p></details>
-      <details class="reveal"><summary>Записывать ли ребёнка к конкретному мастеру?</summary><p>Да, в виджете можно выбрать мастера. Для детских стрижек рекомендуем Ольгу — она работает с детьми от 3 лет.</p></details>
+      <details class="reveal"><summary>Почему в списке нет некоторых дней?</summary><p>Мы показываем только те дни и часы, когда салон работает и есть место. Если дня нет в списке — в этот день не принимаем или всё занято.</p></details>
       <details class="reveal"><summary>Что делать, если я опаздываю?</summary><p>Мы держим окошко 10 минут. Если опоздание больше — позвоните, мы подберём ближайшее свободное время.</p></details>
       <details class="reveal"><summary>Нужна ли предоплата?</summary><p>Нет, оплата на месте после услуги.</p></details>
     </div>
