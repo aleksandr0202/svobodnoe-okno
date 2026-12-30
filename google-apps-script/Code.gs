@@ -4,7 +4,7 @@
  * doGet  — занятые окошки и график работы (всем);
  *          все записи, график и особые даты (с PIN владельца).
  * doPost — новая запись, сохранение графика и особых дат, горизонт записи,
- *          отмена и возврат записи (с PIN).
+ *          отмена и возврат записи, запись из админки (с PIN).
  *
  * Листы таблицы:
  *   Bookings   — записи;
@@ -283,6 +283,7 @@ function doPost(e) {
   if (action === 'saveSettings') return saveSettingsRequest_(data);
   if (action === 'cancelBooking') return setBookingStatus_(data, STATUS_CANCELLED);
   if (action === 'restoreBooking') return setBookingStatus_(data, STATUS_NEW);
+  if (action === 'adminBook') return adminBookRequest_(data);
 
   const name = clean_(data.name).slice(0, 80);
   const contact = clean_(data.phone || data.contact).slice(0, 60);
