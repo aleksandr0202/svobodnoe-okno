@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Моя запись — Свободное Окно</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💈</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0e1014;--panel:#161a22;--panel2:#1c212c;--line:#262c38;--text:#eceae4;--muted:#a2a8b3;--accent:#ffb02e;--accent2:#ff8a3d;--ok:#3ecf8e;--err:#ff6b6b;--radius:16px}
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:var(--bg);color:var(--text);font-family:'Manrope',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55;min-height:100vh}
+  a{color:inherit}
+  .wrap{max-width:640px;margin:0 auto;padding:22px 16px 60px}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:26px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;text-decoration:none}
+  .logo .pole{width:12px;height:26px;border-radius:6px;background:repeating-linear-gradient(-45deg,#e63946 0 6px,#f1f1f1 6px 12px);box-shadow:0 0 0 1px rgba(255,255,255,.15)}
+  .link{color:var(--muted);font-size:14px;text-decoration:none;border-bottom:1px dashed var(--muted)}
+  h1{font-size:clamp(24px,5vw,32px);font-weight:800;letter-spacing:-.02em;margin-bottom:8px}
+  .sub{color:var(--muted);font-size:15px;margin-bottom:22px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:12.5px;color:var(--muted);font-weight:600;margin-bottom:6px}
+  .field input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:13px 14px;color:var(--text);font-family:inherit;font-size:16px;outline:none}
+  .field input:focus{border-color:var(--accent)}
+  .field input.bad{border-color:var(--err)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 20px;border-radius:12px;font-weight:700;font-size:15px;border:1px solid transparent;cursor:pointer;font-family:inherit;transition:.15s}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#1a1206;width:100%}
+  .btn-ghost{background:transparent;border-color:var(--line);color:var(--text)}
+  .btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
+  .btn-danger{background:transparent;border-color:rgba(255,107,107,.45);color:#ffb3b3}
+  .btn-danger:hover{background:rgba(255,107,107,.12)}
+  .msg{display:none;margin-top:14px;padding:12px 14px;border-radius:12px;font-size:14px}
+  .msg.show{display:block}
+  .msg.err{background:rgba(255,107,107,.12);border:1px solid rgba(255,107,107,.4);color:#ffb3b3}
+  .msg.ok{background:rgba(62,207,142,.12);border:1px solid rgba(62,207,142,.4);color:#9ff0c8}
+  .msg.info{background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
+
+  .bk-when{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:4px 0 6px}
+  .bk-meta{color:var(--muted);font-size:14px;margin-bottom:18px}
+  .bk-meta b{color:var(--text)}
+  .badge{display:inline-block;font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--muted);margin-bottom:10px}
+  .badge.ok{color:var(--ok);border-color:rgba(62,207,142,.4);background:rgba(62,207,142,.1)}
+  .badge.off{color:#ffb3b3;border-color:rgba(255,107,107,.4);background:rgba(255,107,107,.1)}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+  .actions .btn{flex:1 1 160px}
+
+  .step-title{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:22px 0 10px}
+  .dates{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+  .chip{flex:0 0 auto;min-width:76px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 8px;color:var(--text);font-family:inherit;text-align:center;cursor:pointer}
+  .chip span{display:block;font-size:11.5px;color:var(--muted)}
+  .chip b{font-size:14px}
+  .chip.active{border-color:var(--accent);background:rgba(255,176,46,.08)}
+  .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .slot{padding:11px 4px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-family:inherit;font-weight:700;font-size:14px;cursor:pointer}
+  .slot.active{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#1a1206;border-color:transparent}
+  .slot.busy{opacity:.35;cursor:not-allowed;text-decoration:line-through}
+  .hint{color:var(--muted);font-size:13px;margin-top:10px}
+  .foot{margin-top:26px;color:var(--muted);font-size:13px;text-align:center}
+  @media(max-width:520px){.card{padding:18px}.slots{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="logo" href="index.html"><span class="pole"></span> Свободное Окно</a>
+    <a class="link" href="index.html">← на сайт</a>
+  </div>
+
+  <h1>Моя запись</h1>
+  <p class="sub">Введите код записи и телефон, на который записывались, — увидите запись, сможете её перенести или отменить.</p>
+
+  <!-- Шаг 1: найти запись -->
+  <div class="card" id="find-card">
+    <div class="field">
+      <label for="f-id">Код записи</label>
+      <input id="f-id" type="text" autocomplete="off" placeholder="B-261230-1130-4821">
+    </div>
+    <div class="field">
+      <label for="f-phone">Телефон</label>
+      <input id="f-phone" type="tel" autocomplete="tel" placeholder="+7 (___) ___-__-__">
+    </div>
+    <button class="btn btn-primary" id="find-btn">Найти запись</button>
+    <div class="msg" id="find-msg"></div>
+  </div>
+
+  <!-- Шаг 2: запись -->
+  <div class="card" id="bk-card" hidden>
+    <span class="badge ok" id="bk-badge">запись активна</span>
+    <div class="bk-when" id="bk-when">—</div>
+    <div class="bk-meta" id="bk-meta"></div>
+
+    <div class="actions" id="bk-actions">
+      <button class="btn btn-ghost" id="move-btn">Перенести на другое время</button>
+      <button class="btn btn-danger" id="cancel-btn">Отменить запись</button>
+    </div>
+
+    <!-- Перенос -->
+    <div id="move-box" hidden>
+      <div class="step-title">Новый день</div>
+      <div class="dates" id="mv-dates"></div>
+      <div class="step-title">Свободное время</div>
+      <div class="slots" id="mv-slots"></div>
+      <div class="hint" id="mv-hint"></div>
+      <div class="actions">
+        <button class="btn btn-primary" id="mv-save" disabled>Подтвердить перенос</button>
+        <button class="btn btn-ghost" id="mv-cancel">Не менять</button>
+      </div>
+    </div>
+
+    <div class="msg" id="bk-msg"></div>
+  </div>
+
+  <div class="foot">
+    Не получается найти запись? Позвоните: <a href="tel:+79001234567" style="text-decoration:underline">+7 900 123-45-67</a>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  const CFG = window.APP_CONFIG || {};
+  const GAS = CFG.gasUrl || '';
+  const READY = GAS && GAS.indexOf('PASTE_') !== 0;
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const todayIso = () => iso(new Date());
+  const nowHm = () => String(new Date().getHours()).padStart(2, '0') + ':' + String(new Date().getMinutes()).padStart(2, '0');
+
+  let current = null;          // {id, date, time, name, status}
+  let openDays = {};           // {iso: [time, ...]}
+  let busySet = new Set();     // "iso|time"
+  let daysAhead = Number(CFG.daysAhead) || 21;
+  let mvDate = '', mvSlot = '';
+
+  function showMsg(elId, text, kind) {
+    const el = $(elId);
+    if (!el) return;
+    el.className = 'msg show ' + (kind || 'info');
+    el.textContent = text;
+  }
+  function hideMsg(elId) { const el = $(elId); if (el) el.className = 'msg'; }
+
+  function gasGet(params) {
+    const q = Object.keys(params).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(params[k])).join('&');
+    const url = GAS + (GAS.indexOf('?') === -1 ? '?' : '&') + q;
+    return fetch(url, { method: 'GET', cache: 'no-store', redirect: 'follow' })
+      .then(r => r.text()).then(t => JSON.parse(t));
+  }
+  function gasPost(payload) {
+    return fetch(GAS, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+      redirect: 'follow'
+    }).then(r => r.text()).then(t => JSON.parse(t));
+  }
+
+  function fmtLong(isoStr) {
+    const d = new Date(isoStr + 'T00:00:00');
+    return d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+
+  /* ── 1. Поиск записи ── */
+  $('find-btn').addEventListener('click', doLookup);
+  $('f-phone').addEventListener('keydown', e => { if (e.key === 'Enter') doLookup(); });
+  $('f-id').addEventListener('keydown', e => { if (e.key === 'Enter') doLookup(); });
+
+  function doLookup() {
+    if (!READY) { showMsg('find-msg', 'Онлайн-запись ещё не подключена.', 'err'); return; }
+    const id = $('f-id').value.trim();
+    const phone = $('f-phone').value.trim();
+    if (!id) { $('f-id').classList.add('bad'); return showMsg('find-msg', 'Введите код записи (он есть в письме или на экране после записи).', 'err'); }
+    if (phone.replace(/\D/g, '').length < 10) { $('f-phone').classList.add('bad'); return showMsg('find-msg', 'Введите телефон, на который записывались.', 'err'); }
+    $('f-id').classList.remove('bad'); $('f-phone').classList.remove('bad');
+
+    hideMsg('find-msg');
+    $('find-btn').disabled = true; $('find-btn').textContent = 'Ищем…';
+
+    gasPost({ action: 'lookup', id: id, phone: phone }).then(data => {
+      $('find-btn').disabled = false; $('find-btn').textContent = 'Найти запись';
+      if (!data || !data.ok) { showMsg('find-msg', (data && data.message) || 'Запись не найдена', 'err'); return; }
+      current = data.booking;
+      renderBooking();
+      $('find-card').hidden = true;
+      $('bk-card').hidden = false;
+    }).catch(() => {
+      $('find-btn').disabled = false; $('find-btn').textContent = 'Найти запись';
+      showMsg('find-msg', 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.', 'err');
+    });
+  }
+
+  function renderBooking() {
+    const b = current;
+    if (!b) return;
+    const past = b.date < todayIso() || (b.date === todayIso() && b.time <= nowHm());
+    const cancelled = b.status === 'cancelled';
+
+    $('bk-badge').className = 'badge ' + (cancelled ? 'off' : (past ? '' : 'ok'));
+    $('bk-badge').textContent = cancelled ? 'запись отменена' : (past ? 'запись прошла' : 'запись активна');
+    $('bk-when').textContent = fmtLong(b.date) + ', ' + b.time;
+    $('bk-meta').innerHTML = 'Клиент: <b>' + esc(b.name) + '</b> · Код: <b>' + esc(b.id) + '</b>' +
+      (b.comment ? '<br>Комментарий: ' + esc(b.comment) : '');
+
+    const active = !cancelled && !past;
+    $('bk-actions').hidden = !active;
+    $('move-box').hidden = true;
+  }
+
+  /* ── 2. Отмена ── */
+  $('cancel-btn').addEventListener('click', () => {
+    if (!current) return;
+    if (!confirm('Отменить запись на ' + fmtLong(current.date) + ', ' + current.time + '?')) return;
+    $('cancel-btn').disabled = true;
+    gasPost({ action: 'cancelByClient', id: current.id, phone: $('f-phone').value.trim() }).then(data => {
+      $('cancel-btn').disabled = false;
+      if (!data || !data.ok) { showMsg('bk-msg', (data && data.message) || 'Не получилось отменить запись', 'err'); return; }
+      current = data.booking || current;
+      current.status = 'cancelled';
+      renderBooking();
+      showMsg('bk-msg', 'Запись отменена. Окошко снова свободно — можно записаться на другое время на сайте.', 'ok');
+    }).catch(() => {
+      $('cancel-btn').disabled = false;
+      showMsg('bk-msg', 'Нет связи с сервером — запись пока не отменена. Попробуйте ещё раз или позвоните нам.', 'err');
+    });
+  });
+
+  /* ── 3. Перенос ── */
+  $('move-btn').addEventListener('click', () => {
+    if (!current) return;
+    hideMsg('bk-msg');
+    $('move-box').hidden = false;
+    mvDate = ''; mvSlot = '';
+    $('mv-save').disabled = true;
+    $('mv-hint').textContent = 'Загружаем свободные окошки…';
+    $('mv-dates').innerHTML = ''; $('mv-slots').innerHTML = '';
+
+    Promise.all([gasGet({ action: 'schedule' }), gasGet({ action: 'busy' })]).then(([s, b]) => {
+      openDays = {};
+      (s.exceptions || []).forEach(x => { if (x.on && x.slots && x.slots.length) openDays[x.date] = x.slots.slice(); });
+      if (Number(s.daysAhead) > 0) daysAhead = Number(s.daysAhead);
+      busySet = new Set((b.busy || []).map(x => x.date + '|' + x.time));
+      renderMoveDates();
+      $('mv-hint').textContent = 'Выберите день, затем время.';
+    }).catch(() => {
+      $('mv-hint').textContent = 'Не удалось загрузить расписание — попробуйте ещё раз.';
+    });
+  });
+
+  $('mv-cancel').addEventListener('click', () => { $('move-box').hidden = true; });
+
+  function moveDateList() {
+    const today = todayIso();
+    const out = [];
+    Object.keys(openDays).sort().forEach(ds => {
+      if (ds < today || (ds === current.date)) return;
+      const diff = Math.round((new Date(ds + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
+      if (diff >= daysAhead) return;
+      out.push(ds);
+    });
+    return out;
+  }
+
+  function renderMoveDates() {
+    const list = moveDateList();
+    if (!list.length) {
+      $('mv-dates').innerHTML = '<div class="hint">Свободных дней для переноса нет — позвоните нам.</div>';
+      $('mv-slots').innerHTML = '';
+      return;
+    }
+    const today = todayIso(), tomorrow = iso(new Date(Date.now() + 864e5));
+    $('mv-dates').innerHTML = list.map(ds => {
+      const d = new Date(ds + 'T00:00:00');
+      const label = ds === today ? 'Сегодня' : (ds === tomorrow ? 'Завтра' : d.toLocaleDateString('ru-RU', { weekday: 'short' }));
+      const day = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+      return `<button type="button" class="chip${ds === mvDate ? ' active' : ''}" data-d="${ds}"><span>${label}</span><b>${day}</b></button>`;
+    }).join('');
+  }
+
+  function renderMoveSlots() {
+    if (!mvDate) { $('mv-slots').innerHTML = '<div class="hint">Сначала выберите день.</div>'; return; }
+    const list = openDays[mvDate] || [];
+    if (!list.length) { $('mv-slots').innerHTML = '<div class="hint">В этот день мы не принимаем.</div>'; return; }
+    const isToday = mvDate === todayIso();
+    const hm = nowHm();
+    $('mv-slots').innerHTML = list.map(t => {
+      const taken = (isToday && t <= hm) || busySet.has(mvDate + '|' + t) || (mvDate === current.date && t === current.time);
+      return `<button type="button" class="slot${taken ? ' busy' : ''}${t === mvSlot ? ' active' : ''}" data-t="${t}" ${taken ? 'disabled' : ''}>${t}</button>`;
+    }).join('');
+  }
+
+  $('mv-dates').addEventListener('click', e => {
+    const b = e.target.closest('[data-d]'); if (!b) return;
+    mvDate = b.dataset.d; mvSlot = '';
+    $('mv-save').disabled = true;
+    renderMoveDates(); renderMoveSlots();
+  });
+
+  $('mv-slots').addEventListener('click', e => {
+    const b = e.target.closest('.slot'); if (!b || b.classList.contains('busy')) return;
+    mvSlot = b.dataset.t;
+    $('mv-save').disabled = false;
+    renderMoveSlots();
+  });
+
+  $('mv-save').addEventListener('click', () => {
+    if (!current || !mvDate || !mvSlot) return;
+    $('mv-save').disabled = true; $('mv-save').textContent = 'Переносим…';
+    gasPost({ action: 'rescheduleByClient', id: current.id, phone: $('f-phone').value.trim(), date: mvDate, time: mvSlot }).then(data => {
+      $('mv-save').textContent = 'Подтвердить перенос';
+      if (!data || !data.ok) {
+        $('mv-save').disabled = false;
+        if (data && data.error === 'SLOT_BUSY') { busySet.add(mvDate + '|' + mvSlot); mvSlot = ''; renderMoveSlots(); }
+        showMsg('bk-msg', (data && data.message) || 'Не получилось перенести запись', 'err');
+        return;
+      }
+      current = data.booking || current;
+      renderBooking();
+      showMsg('bk-msg', 'Готово: запись перенесена на ' + fmtLong(current.date) + ', ' + current.time + '. Проверьте почту — письмо обновилось.', 'ok');
+    }).catch(() => {
+      $('mv-save').disabled = false; $('mv-save').textContent = 'Подтвердить перенос';
+      showMsg('bk-msg', 'Нет связи с сервером — запись пока не перенесена. Попробуйте ещё раз.', 'err');
+    });
+  });
+
+  /* ── Старт: код записи из ссылки в письме ── */
+  const params = new URLSearchParams(location.search);
+  const idFromUrl = params.get('id');
+  if (idFromUrl) { $('f-id').value = idFromUrl; $('f-phone').focus(); }
+})();
+</script>
+</body>
+</html>
