@@ -15,9 +15,11 @@ const MASTERS = [
   {id:'anna',   name:'Анна'},
   {id:'maria',  name:'Мария'},
   {id:'dmitry', name:'Дмитрий'},
+  {id:'olga',   name:'Ольга'},
   {id:'any',    name:'Любой мастер'},
 ];
-/* REAL_MASTERS — конкретные мастера (нужны, чтобы понять занятость при выборе «Любой мастер») */
+/* REAL_MASTERS — конкретные мастера (нужны, чтобы понять занятость при выборе «Любой мастер»).
+   Список ДОЛЖЕН совпадать с MASTER_IDS в google-apps-script/Code.gs. */
 const REAL_MASTERS = MASTERS.filter(m => m.id !== 'any').map(m => m.id);
 
 /* ────────── Конфиг и состояние ────────── */
@@ -85,7 +87,7 @@ function loadBusy(cb) {
     busySet.clear();
     (data.busy || []).forEach(b => busySet.add(key(b.date, b.time, b.master)));
     busyLoaded = true; busyError = false;
-    if (cb) cb(); else { renderSlots(); }
+    if (cb) cb(); else { renderSlots(); updateBadge(); }
   }, () => {
     busyError = true; busyLoaded = true;
     if (cb) cb(); else renderSlots();
@@ -99,6 +101,32 @@ function isBusy(masterId, dateStr, slot) {
     return REAL_MASTERS.every(m => busySet.has(key(dateStr, slot, m)));
   }
   return busySet.has(key(dateStr, slot, masterId));
+}
+
+/* Бейдж в шапке: сколько окошек реально свободно на ближайшие дни */
+function updateBadge() {
+  const el = $('hero-badge-text');
+  if (!el) return;
+  if (!GAS_READY) {
+    el.textContent = 'Онлайн-запись работает круглосуточно';
+    return;
+  }
+  if (!busyLoaded || busyError) {
+    el.textContent = 'Онлайн-запись работает круглосуточно';
+    return;
+  }
+  let total = 0, days = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(); d.setDate(d.getDate() + i);
+    const ds = iso(d);
+    let dayFree = 0;
+    SLOTS.forEach(t => { if (!isBusy('any', ds, t)) dayFree++; });
+    total += dayFree;
+    if (dayFree > 0) days++;
+  }
+  el.textContent = total > 0
+    ? `Свободно ${total} окошек на ближайшие 7 дней`
+    : 'Свободных окошек на неделю нет — позвоните нам';
 }
 
 /* ────────── Рендер шагов ────────── */
@@ -218,7 +246,7 @@ async function onSubmit() {
   let bad = false;
   if (name.length < 2) { nameEl.classList.add('bad'); bad = true; }
   if (digits.length < 10) { phoneEl.classList.add('bad'); bad = true; }
-  if (bad) { showMsg('Укажите имя и телефон — на них придут подтверждение и напоминание.', 'err'); return; }
+  if (bad) { showMsg('Укажите имя и телефон — так мы поймём, кого ждать, и сможем предупредить о переносе.', 'err'); return; }
 
   if (!state.service || !state.master || !state.date || !state.slot) {
     showMsg('Выберите услугу, мастера, дату и свободное окошко.', 'err'); return;
@@ -231,7 +259,6 @@ async function onSubmit() {
     date: state.date,
     time: state.slot,
     master: state.master.id,
-    masterName: state.master.name,
     service: state.service.name,
     price: state.service.price,
     comment: comment
@@ -242,7 +269,7 @@ async function onSubmit() {
   const oldBtn = btn.textContent;
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Отправляем…';
-  showMsg('Отправляем заявку на сервер…', 'info');
+  showMsg('Отправляем заявку…', 'info');
 
   try {
     /* text/plain — чтобы браузер не делал CORS-preflight к Apps Script */
@@ -257,15 +284,15 @@ async function onSubmit() {
 
     if (data && data.ok) {
       /* помечаем окошко занятым и показываем успех */
-      busySet.add(key(state.date, state.slot, state.master.id));
-      if (state.master.id === 'any') {
-        REAL_MASTERS.forEach(m => busySet.add(key(state.date, state.slot, m)));
-      }
-      showSuccess(data.id, data.master);
+      const assigned = data.master || state.master.id;
+      busySet.add(key(state.date, state.slot, assigned));
+      updateBadge();
+      showSuccess(data.id, assigned);
     } else if (data && data.error === 'SLOT_BUSY') {
-      busySet.add(key(state.date, state.slot, state.master.id));
+      /* заняли у нас на глазах — обновляем список */
+      loadBusy(() => { renderSlots(); renderSummary(); });
       state.slot = null;
-      renderSlots();
+      renderSummary();
       showMsg('Это окошко только что заняли. Выберите, пожалуйста, другое время — список обновлён.', 'err');
     } else if (data && data.error === 'VALIDATION') {
       showMsg('Проверьте поля: ' + (data.fields || []).join(', ') + '. Заполните их и попробуйте снова.', 'err');
@@ -274,7 +301,7 @@ async function onSubmit() {
               '. Попробуйте ещё раз или позвоните: ' + CFG.phone, 'err');
     }
   } catch (err) {
-    showMsg('Нет связи с сервером записи (проверьте интернет). Заявка не отправлена — попробуйте ещё раз или позвоните: ' + CFG.phone, 'err');
+    showMsg('Нет связи с сервером. Заявка не отправлена — проверьте интернет и попробуйте ещё раз или позвоните: ' + CFG.phone, 'err');
   } finally {
     sending = false;
     btn.textContent = oldBtn;
@@ -282,12 +309,12 @@ async function onSubmit() {
   }
 }
 
-function showSuccess(bookingId, assignedMaster) {
+function showSuccess(bookingId, assignedMasterId) {
   const d = new Date(state.date + 'T00:00:00');
   /* при выборе «Любой мастер» сервер сам назначает свободного — показываем его */
   let masterName = state.master.name;
-  if (state.master.id === 'any' && assignedMaster) {
-    const found = MASTERS.find(m => m.id === assignedMaster);
+  if (assignedMasterId) {
+    const found = MASTERS.find(m => m.id === assignedMasterId);
     if (found) masterName = found.name;
   }
   $('success-details').innerHTML =
@@ -337,6 +364,6 @@ document.addEventListener('DOMContentLoaded', () => {
   if ($('bk')) {
     renderServices(); renderMasters(); renderDates(); renderSlots(); renderSummary();
     bindBooking();
-    if (GAS_READY) loadBusy(); else { busyLoaded = true; busyError = true; renderSlots(); }
+    if (GAS_READY) loadBusy(); else { busyLoaded = true; busyError = true; renderSlots(); updateBadge(); }
   }
 });
