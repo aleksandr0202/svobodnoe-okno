@@ -39,7 +39,7 @@ const SETTINGS = {
   ADMIN_TOKEN: 'PASTE_ADMIN_PIN',
 
   // Telegram: токен бота и chat_id владельца
-  TELEGRAM_BOT_TOKEN: 'PASTE_BOT_TOKEN',
+  TELEGRAM_BOT_TOKEN: '3232',
   TELEGRAM_CHAT_ID: 'PASTE_CHAT_ID',
 
   // Адрес сайта — из него строятся ссылки на manage.html
