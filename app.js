@@ -1,0 +1,334 @@
+/* «Свободное Окно» — фронтенд записи.
+   Данные о занятости берутся из Google Apps Script Web App (см. config.js и SETUP_GAS.md).
+   Все запросы — без секретов: адрес веб-приложения публичный, PIN админки вводит владелец на admin.html. */
+
+/* ────────── Данные сайта ────────── */
+const SERVICES = [
+  {id:'cut-w', name:'Женская стрижка',   price:1500, dur:60},
+  {id:'cut-m', name:'Мужская стрижка',   price:800,  dur:45},
+  {id:'color', name:'Окрашивание',       price:3500, dur:120},
+  {id:'style', name:'Укладка / сушка',   price:1000, dur:40},
+  {id:'shave', name:'Бритьё и борода',   price:700,  dur:30},
+  {id:'care',  name:'Уход для волос',    price:1200, dur:30},
+];
+const MASTERS = [
+  {id:'anna',   name:'Анна'},
+  {id:'maria',  name:'Мария'},
+  {id:'dmitry', name:'Дмитрий'},
+  {id:'any',    name:'Любой мастер'},
+];
+/* REAL_MASTERS — конкретные мастера (нужны, чтобы понять занятость при выборе «Любой мастер») */
+const REAL_MASTERS = MASTERS.filter(m => m.id !== 'any').map(m => m.id);
+
+/* ────────── Конфиг и состояние ────────── */
+const CFG = Object.assign({
+  gasUrl: 'PASTE_WEB_APP_URL',
+  slotList: ['09:00','10:00','10:45','11:30','12:15','13:00','14:00','14:45','15:30','16:15','17:00','18:00','18:45','19:30','20:15'],
+  phone: '+7 900 123-45-67'
+}, (window.APP_CONFIG || {}));
+
+const SLOTS = CFG.slotList;
+const GAS_READY = !!CFG.gasUrl && CFG.gasUrl.indexOf('PASTE_') !== 0;
+
+const state = {service:null, master:null, date:null, slot:null};
+const busySet = new Set();     // ключи вида "2025-01-01|10:00|anna"
+let busyLoaded = false;
+let busyError = false;
+let sending = false;
+
+const $ = id => document.getElementById(id);
+const fmtMoney = n => Number(n).toLocaleString('ru-RU') + ' ₽';
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const key = (date, time, master) => `${date}|${time}|${master}`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ────────── Сообщения пользователю ────────── */
+function showMsg(text, kind, html) {
+  const box = $('bk-msg');
+  if (!box) return;
+  box.className = 'msg show ' + (kind || 'info');
+  if (html) box.innerHTML = text; else box.textContent = text;
+}
+function clearMsg() { const b = $('bk-msg'); if (b) b.className = 'msg'; }
+
+/* ────────── Связь с Google Apps Script ────────── */
+
+/* GET через JSONP: <script src="...&callback=fn"> — работает в обход CORS */
+function gasJsonp(params, cb, fail) {
+  const cbName = '__gasCb_' + Math.random().toString(36).slice(2);
+  const query = Object.keys(params).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(params[k])).join('&');
+  let done = false;
+  const timer = setTimeout(() => { finish(null, 'Таймаут соединения'); }, 12000);
+
+  function finish(data, err) {
+    if (done) return; done = true;
+    clearTimeout(timer);
+    delete window[cbName];
+    const s = document.getElementById(cbName + '_s');
+    if (s) s.remove();
+    if (data && data.ok) cb(data);
+    else (fail || showMsg)(err || (data && data.message) || 'Сервер вернул ошибку');
+  }
+
+  window[cbName] = data => finish(data);
+  const s = document.createElement('script');
+  s.id = cbName + '_s';
+  s.src = CFG.gasUrl + (CFG.gasUrl.indexOf('?') === -1 ? '?' : '&') + query + '&callback=' + cbName;
+  s.onerror = () => finish(null, 'Не удалось связаться с сервером записи. Проверьте интернет и обновите страницу.');
+  document.body.appendChild(s);
+}
+
+/* Загрузка занятых окошек с сервера */
+function loadBusy(cb) {
+  if (!GAS_READY) { busyError = true; busyLoaded = true; cb && cb(); return; }
+  gasJsonp({ action: 'busy' }, data => {
+    busySet.clear();
+    (data.busy || []).forEach(b => busySet.add(key(b.date, b.time, b.master)));
+    busyLoaded = true; busyError = false;
+    if (cb) cb(); else { renderSlots(); }
+  }, () => {
+    busyError = true; busyLoaded = true;
+    if (cb) cb(); else renderSlots();
+  });
+}
+
+function isBusy(masterId, dateStr, slot) {
+  if (!GAS_READY) return false;
+  if (masterId === 'any') {
+    /* «любой мастер» занят, только если заняты все конкретные мастера */
+    return REAL_MASTERS.every(m => busySet.has(key(dateStr, slot, m)));
+  }
+  return busySet.has(key(dateStr, slot, masterId));
+}
+
+/* ────────── Рендер шагов ────────── */
+function renderServices() {
+  $('service-list').innerHTML = SERVICES.map(s =>
+    `<button type="button" class="opt" data-id="${s.id}">${esc(s.name)}<small>${fmtMoney(s.price)} · ${s.dur} мин</small></button>`).join('');
+}
+function renderMasters() {
+  $('master-list').innerHTML = MASTERS.map(m =>
+    `<button type="button" class="opt" data-id="${m.id}">${esc(m.name)}<small>${m.id === 'any' ? 'подберём свободного' : 'по записи'}</small></button>`).join('');
+}
+function renderDates() {
+  const list = [...Array(7)].map((_, i) => {
+    const d = new Date(); d.setDate(d.getDate() + i);
+    const label = i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : d.toLocaleDateString('ru-RU', {weekday:'short'});
+    return {d, label, day: d.toLocaleDateString('ru-RU', {day:'numeric', month:'short'})};
+  });
+  const chips = list.map(x => `<button type="button" class="date-chip" data-iso="${iso(x.d)}"><span>${x.label}</span><b>${x.day}</b></button>`).join('');
+  $('date-list').innerHTML = chips + `<div class="hint" id="busy-status"></div>`;
+}
+
+function renderBusyStatus() {
+  const el = $('busy-status');
+  if (!el) return;
+  if (!GAS_READY) { el.innerHTML = 'Онлайн-запись не настроена: укажите адрес веб-приложения в <b>config.js</b>.'; return; }
+  if (busyError) el.innerHTML = 'Не удалось загрузить занятость — список может быть неактуален.';
+  else if (busyLoaded) el.innerHTML = 'Занятость обновлена с сервера.';
+}
+
+function renderSlots() {
+  const box = $('slot-list');
+  if (!state.master || !state.date) {
+    box.innerHTML = '<div class="hint" style="grid-column:1/-1">Сначала выберите мастера и дату ↑</div>';
+    renderBusyStatus();
+    return;
+  }
+  box.innerHTML = SLOTS.map(t => {
+    const busy = isBusy(state.master.id, state.date, t);
+    return `<button type="button" class="slot${busy ? ' busy' : ''}" data-t="${t}" ${busy ? 'disabled' : ''}>${t}</button>`;
+  }).join('');
+  renderBusyStatus();
+}
+
+function renderSummary() {
+  const el = $('bk-summary'), btn = $('bk-submit');
+  if (state.service && state.master && state.date && state.slot) {
+    const d = new Date(state.date + 'T00:00:00');
+    el.innerHTML = `<b>${esc(state.service.name)}</b> · ${esc(state.master.name)} · <b>${d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}, ${state.slot}</b> · <b>${fmtMoney(state.service.price)}</b>`;
+    btn.disabled = sending || !GAS_READY;
+  } else {
+    el.textContent = 'Выберите услугу, мастера и время ↓';
+    btn.disabled = true;
+  }
+}
+
+/* ────────── Клики ────────── */
+function bindList(listId, keyName) {
+  $(listId).addEventListener('click', e => {
+    const b = e.target.closest('[data-id]'); if (!b) return;
+    $(listId).querySelectorAll('.opt').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    state[keyName] = keyName === 'service'
+      ? SERVICES.find(s => s.id === b.dataset.id)
+      : MASTERS.find(m => m.id === b.dataset.id);
+    if (keyName === 'service') $('dur-hint').textContent = state.service.dur + ' мин';
+    if (keyName === 'master') { state.slot = null; renderSlots(); }
+    renderSummary();
+    clearMsg();
+  });
+}
+
+function bindBooking() {
+  bindList('service-list', 'service');
+  bindList('master-list', 'master');
+
+  $('date-list').addEventListener('click', e => {
+    const b = e.target.closest('[data-iso]'); if (!b) return;
+    $('date-list').querySelectorAll('.date-chip').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    state.date = b.dataset.iso;
+    state.slot = null;
+    renderSlots(); renderSummary(); clearMsg();
+  });
+
+  $('slot-list').addEventListener('click', e => {
+    const b = e.target.closest('.slot'); if (!b || b.classList.contains('busy')) return;
+    $('slot-list').querySelectorAll('.slot').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    state.slot = b.dataset.t;
+    renderSummary(); clearMsg();
+  });
+
+  $('bk-name').addEventListener('input', () => { $('bk-name').classList.remove('bad'); });
+  $('bk-phone').addEventListener('input', () => { $('bk-phone').classList.remove('bad'); });
+
+  $('bk-submit').addEventListener('click', onSubmit);
+  $('bk-reset').addEventListener('click', resetForm);
+}
+
+/* ────────── Отправка записи ────────── */
+async function onSubmit() {
+  if (sending) return;
+  clearMsg();
+
+  if (!GAS_READY) {
+    showMsg('Онлайн-запись пока недоступна. Позвоните, пожалуйста: ' + CFG.phone, 'err');
+    return;
+  }
+
+  const nameEl = $('bk-name'), phoneEl = $('bk-phone');
+  const name = nameEl.value.trim();
+  const phone = phoneEl.value.trim();
+  const digits = phone.replace(/\D/g, '');
+  const comment = ($('bk-comment') || {}).value ? $('bk-comment').value.trim() : '';
+
+  let bad = false;
+  if (name.length < 2) { nameEl.classList.add('bad'); bad = true; }
+  if (digits.length < 10) { phoneEl.classList.add('bad'); bad = true; }
+  if (bad) { showMsg('Укажите имя и телефон — на них придут подтверждение и напоминание.', 'err'); return; }
+
+  if (!state.service || !state.master || !state.date || !state.slot) {
+    showMsg('Выберите услугу, мастера, дату и свободное окошко.', 'err'); return;
+  }
+
+  const payload = {
+    name: name,
+    phone: phone,
+    contact: phone,
+    date: state.date,
+    time: state.slot,
+    master: state.master.id,
+    masterName: state.master.name,
+    service: state.service.name,
+    price: state.service.price,
+    comment: comment
+  };
+
+  sending = true;
+  const btn = $('bk-submit');
+  const oldBtn = btn.textContent;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Отправляем…';
+  showMsg('Отправляем заявку на сервер…', 'info');
+
+  try {
+    /* text/plain — чтобы браузер не делал CORS-preflight к Apps Script */
+    const res = await fetch(CFG.gasUrl, {
+      method: 'POST',
+      headers: {'Content-Type': 'text/plain;charset=utf-8'},
+      body: JSON.stringify(payload),
+      redirect: 'follow'
+    });
+    let data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+
+    if (data && data.ok) {
+      /* помечаем окошко занятым и показываем успех */
+      busySet.add(key(state.date, state.slot, state.master.id));
+      if (state.master.id === 'any') {
+        REAL_MASTERS.forEach(m => busySet.add(key(state.date, state.slot, m)));
+      }
+      showSuccess(data.id);
+    } else if (data && data.error === 'SLOT_BUSY') {
+      busySet.add(key(state.date, state.slot, state.master.id));
+      state.slot = null;
+      renderSlots();
+      showMsg('Это окошко только что заняли. Выберите, пожалуйста, другое время — список обновлён.', 'err');
+    } else if (data && data.error === 'VALIDATION') {
+      showMsg('Проверьте поля: ' + (data.fields || []).join(', ') + '. Заполните их и попробуйте снова.', 'err');
+    } else {
+      showMsg('Не получилось записаться: ' + ((data && data.message) || 'сервер не ответил корректно') +
+              '. Попробуйте ещё раз или позвоните: ' + CFG.phone, 'err');
+    }
+  } catch (err) {
+    showMsg('Нет связи с сервером записи (проверьте интернет). Заявка не отправлена — попробуйте ещё раз или позвоните: ' + CFG.phone, 'err');
+  } finally {
+    sending = false;
+    btn.textContent = oldBtn;
+    renderSummary();
+  }
+}
+
+function showSuccess(bookingId) {
+  const d = new Date(state.date + 'T00:00:00');
+  $('success-details').innerHTML =
+    `<div>Запись №<b>${esc(bookingId || '—')}</b></div>` +
+    `<div><b>${esc(state.service.name)}</b> — ${fmtMoney(state.service.price)}</div>` +
+    `<div>${d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}, ${esc(state.slot)} · ${esc(state.master.name)}</div>` +
+    `<div>Ждём вас по адресу: г. Москва, ул. Примерная, д. 10</div>`;
+  $('bk').querySelectorAll('.bk-step, .bk-footer').forEach(x => x.style.display = 'none');
+  const msgBox = $('bk-msg');
+  if (msgBox) msgBox.className = 'msg';
+  $('bk-success').style.display = 'block';
+  $('bk-success').scrollIntoView({behavior:'smooth', block:'center'});
+}
+
+function resetForm() {
+  state.service = state.master = state.date = state.slot = null;
+  $('bk-name').value = ''; $('bk-phone').value = '';
+  const c = $('bk-comment'); if (c) c.value = '';
+  $('bk-name').classList.remove('bad'); $('bk-phone').classList.remove('bad');
+  $('bk').querySelectorAll('.bk-step, .bk-footer').forEach(x => x.style.display = '');
+  $('bk-success').style.display = 'none';
+  document.querySelectorAll('.opt, .date-chip, .slot').forEach(x => x.classList.remove('active'));
+  $('dur-hint').textContent = '—';
+  clearMsg();
+  loadBusy(() => { renderSlots(); renderSummary(); });
+  $('bk').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+/* ────────── Шапка, меню, анимации ────────── */
+function initChrome() {
+  const header = $('header');
+  if (header) addEventListener('scroll', () => header.classList.toggle('scrolled', scrollY > 10), {passive:true});
+  const burger = $('burger'), menu = $('menu');
+  if (burger && menu) {
+    burger.addEventListener('click', () => menu.classList.toggle('open'));
+    menu.addEventListener('click', e => { if (e.target.tagName === 'A') menu.classList.remove('open'); });
+  }
+  const io = new IntersectionObserver(es => es.forEach(x => {
+    if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target); }
+  }), {threshold:.12});
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+}
+
+/* ────────── Старт ────────── */
+document.addEventListener('DOMContentLoaded', () => {
+  initChrome();
+  if ($('bk')) {
+    renderServices(); renderMasters(); renderDates(); renderSlots(); renderSummary();
+    if (GAS_READY) loadBusy(); else { busyLoaded = true; busyError = true; renderSlots(); }
+  }
+});
