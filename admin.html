@@ -222,6 +222,7 @@ a{color:inherit;text-decoration:none}
   let selFrom = '';
   let selTo = '';
   let timeDraft = '';           // поле времени в панели дня
+  let timeTouched = false;      // владелец сам ввёл время — не перезаписывать при обновлении данных
   let rangeTime = '';           // поле времени в панели периода
 
   const DEFAULT_SLOTS = ['09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00'];
@@ -398,6 +399,9 @@ a{color:inherit;text-decoration:none}
     bookings = data.bookings || [];
     exceptions = {};
     (data.exceptions || []).forEach(x => { exceptions[x.date] = {on: !!x.on, slots: x.slots || [], note: x.note || ''}; });
+    /* поле времени в панели дня должно показывать время выбранного дня,
+       а не пустоту: до входа exceptions был пуст (иначе владелец жмёт «Сохранить» и закрывает день) */
+    if (selFrom && selFrom === selTo && !timeTouched) timeDraft = slotsToString(daySlots(selFrom));
     renderCalendar();
     renderDay();
     $('sync-state').textContent = 'Обновлено в ' + new Date().toLocaleTimeString('ru-RU');
@@ -427,6 +431,7 @@ a{color:inherit;text-decoration:none}
       (data.exceptions || []).forEach(x => { exceptions[x.date] = {on: !!x.on, slots: x.slots || [], note: x.note || ''}; });
       if (mode === 'open') timeDraft = slots;
       if (mode !== 'open') timeDraft = '';
+      timeTouched = false;
       toast(mode === 'clear' ? 'Особые даты сняты' : (mode === 'open' ? 'Дни открыты для записи' : 'Отмечено как выходной'), 'ok');
       renderCalendar();
       renderDay();
@@ -462,6 +467,7 @@ a{color:inherit;text-decoration:none}
     } else {
       selFrom = ds; selTo = ds;
     }
+    timeTouched = false;
     timeDraft = slotsToString(daySlots(selFrom));
     renderCalendar();
     renderDay();
@@ -472,6 +478,7 @@ a{color:inherit;text-decoration:none}
   $('cal-today').addEventListener('click', () => {
     view = firstOfMonth(new Date());
     selFrom = todayIso(); selTo = selFrom;
+    timeTouched = false;
     timeDraft = slotsToString(daySlots(selFrom));
     renderCalendar(); renderDay();
   });
@@ -498,7 +505,7 @@ a{color:inherit;text-decoration:none}
   });
 
   $('day-card').addEventListener('input', e => {
-    if (e.target.id === 'd-time') timeDraft = e.target.value;
+    if (e.target.id === 'd-time') { timeDraft = e.target.value; timeTouched = true; }
     if (e.target.id === 'r-time') rangeTime = e.target.value;
   });
 
@@ -549,7 +556,7 @@ a{color:inherit;text-decoration:none}
       try { sessionStorage.setItem('so_admin_pin', pin); } catch (err) {}
       selFrom = todayIso(); selTo = selFrom;
       view = firstOfMonth(new Date());
-      timeDraft = slotsToString(daySlots(selFrom));
+      timeTouched = false;
       showAdmin();
       applyData(data);
     }).catch(err => {
@@ -580,7 +587,7 @@ a{color:inherit;text-decoration:none}
       token = saved;
       selFrom = todayIso(); selTo = selFrom;
       view = firstOfMonth(new Date());
-      timeDraft = slotsToString(daySlots(selFrom));
+      timeTouched = false;
       showAdmin();
       applyData(data);
     }).catch(() => showLogin());
