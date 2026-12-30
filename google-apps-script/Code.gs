@@ -22,8 +22,7 @@
  *
  * Таблица ищется так: ID из SETTINGS / Script properties → привязанная таблица
  * (если скрипт создан из таблицы: Расширения → Apps Script) → файл с именем
- * TABLE_NAME в Google Drive. Поэтому при «Illegal spreadsheet id» достаточно
- * скопировать скрипт в таблицу или поправить имя файла.
+ * TABLE_NAME в Google Drive.
  *
  * Один раз после вставки: installReminders() (ежедневные напоминания)
  * и installWebhook() (если хотите, чтобы клиент подключал напоминания в Telegram).
@@ -170,15 +169,32 @@ function horizonDays_(exceptions) {
 function parseSlots_(v) {
   let arr;
   if (Object.prototype.toString.call(v) === '[object Array]') arr = v;
+  else if (v instanceof Date || typeof v === 'number') arr = [v];
   else arr = String(v === null || v === undefined ? '' : v).split(/[,;\s]+/);
+
   const out = [];
+  const tz = prop_('TIMEZONE');
+
+  function add(t) { if (out.indexOf(t) === -1) out.push(t); }
+
   arr.forEach(function (s) {
+    /* Google Таблица сама превращает одиночное «09:00» в время (Date) или долю суток (Number):
+       из-за этого слот терялся, и день, открытый на одно время, казался выходным.
+       Понимаем и такие значения. */
+    if (s instanceof Date) {
+      add(Utilities.formatDate(s, tz, 'HH:mm'));
+      return;
+    }
+    if (typeof s === 'number' && isFinite(s) && s >= 0 && s < 1) {
+      const totalMin = Math.round(s * 24 * 60);
+      add(('0' + Math.floor(totalMin / 60)).slice(-2) + ':' + ('0' + (totalMin % 60)).slice(-2));
+      return;
+    }
     const m = String(s).trim().match(/^(\d{1,2})[:.\-]?(\d{2})$/);
     if (!m) return;
     const h = Number(m[1]), mi = Number(m[2]);
     if (h > 23 || mi > 59) return;
-    const t = ('0' + h).slice(-2) + ':' + ('0' + mi).slice(-2);
-    if (out.indexOf(t) === -1) out.push(t);
+    add(('0' + h).slice(-2) + ':' + ('0' + mi).slice(-2));
   });
   out.sort();
   return out;
@@ -881,7 +897,12 @@ function writeExceptions_(map) {
   });
   const last = sh.getLastRow();
   if (last > 1) sh.getRange(2, 1, last - 1, EXC_HEADER.length).clearContent();
-  if (rows.length) sh.getRange(2, 1, rows.length, EXC_HEADER.length).setValues(rows);
+  if (rows.length) {
+    /* столбец slots — текстом: иначе одиночное «09:00» Таблица превращает во время (Date),
+       и при чтении слот теряется */
+    sh.getRange(2, 3, rows.length, 1).setNumberFormat('@');
+    sh.getRange(2, 1, rows.length, EXC_HEADER.length).setValues(rows);
+  }
 }
 
 function publicExceptions_(map, fromDate, withNote) {
