@@ -55,29 +55,44 @@ function clearMsg() { const b = $('bk-msg'); if (b) b.className = 'msg'; }
 
 /* ────────── Связь с Google Apps Script ────────── */
 
-/* GET через JSONP: <script src="...&callback=fn"> — работает в обход CORS */
+/* GET к Apps Script. Сначала обычный fetch: сервер отдаёт Access-Control-Allow-Origin: *,
+   поэтому чтение разрешено. Если браузер запрос не дал (расширение, блокировщик, старый
+   WebView) — запасной путь JSONP через <script>. Имя gasJsonp оставлено прежним,
+   чтобы не менять остальной код. */
 function gasJsonp(params, cb, fail) {
-  const cbName = '__gasCb_' + Math.random().toString(36).slice(2);
   const query = Object.keys(params).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(params[k])).join('&');
+  const url = CFG.gasUrl + (CFG.gasUrl.indexOf('?') === -1 ? '?' : '&') + query;
+
   let done = false;
-  const timer = setTimeout(() => { finish(null, 'Таймаут соединения'); }, 12000);
+  const timer = setTimeout(() => { finish(null, 'Таймаут соединения'); }, 15000);
 
   function finish(data, err) {
     if (done) return; done = true;
     clearTimeout(timer);
-    delete window[cbName];
-    const s = document.getElementById(cbName + '_s');
-    if (s) s.remove();
     if (data && data.ok) cb(data);
     else (fail || showMsg)(err || (data && data.message) || 'Сервер вернул ошибку');
   }
 
-  window[cbName] = data => finish(data);
-  const s = document.createElement('script');
-  s.id = cbName + '_s';
-  s.src = CFG.gasUrl + (CFG.gasUrl.indexOf('?') === -1 ? '?' : '&') + query + '&callback=' + cbName;
-  s.onerror = () => finish(null, 'Не удалось связаться с сервером записи. Проверьте интернет и обновите страницу.');
-  document.body.appendChild(s);
+  fetch(url, {method: 'GET', cache: 'no-store', redirect: 'follow'})
+    .then(res => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
+    .then(text => finish(JSON.parse(text)))
+    .catch(() => startJsonp());
+
+  function startJsonp() {
+    if (done) return;
+    const cbName = '__gasCb_' + Math.random().toString(36).slice(2);
+    window[cbName] = data => {
+      try { delete window[cbName]; } catch (e) {}
+      const el = document.getElementById(cbName + '_s');
+      if (el) el.remove();
+      finish(data);
+    };
+    const s = document.createElement('script');
+    s.id = cbName + '_s';
+    s.src = url + '&callback=' + cbName;
+    s.onerror = () => finish(null, 'Не удалось связаться с сервером записи. Проверьте интернет и обновите страницу.');
+    document.body.appendChild(s);
+  }
 }
 
 /* Загрузка занятых окошек с сервера */
