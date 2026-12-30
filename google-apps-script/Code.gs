@@ -20,6 +20,11 @@
  *       {action:'saveExceptions'|'cancelBooking'|'restoreBooking', token, ...} — владелец
  *       Telegram-обновления (вебхук бота)                           — /start <код> подключает напоминания
  *
+ * Таблица ищется так: ID из SETTINGS / Script properties → привязанная таблица
+ * (если скрипт создан из таблицы: Расширения → Apps Script) → файл с именем
+ * TABLE_NAME в Google Drive. Поэтому при «Illegal spreadsheet id» достаточно
+ * скопировать скрипт в таблицу или поправить имя файла.
+ *
  * Один раз после вставки: installReminders() (ежедневные напоминания)
  * и installWebhook() (если хотите, чтобы клиент подключал напоминания в Telegram).
  */
@@ -27,7 +32,10 @@
 /* ═══════════════════ НАСТРОЙКИ ═══════════════════ */
 const SETTINGS = {
   // ID таблицы — кусок адреса между /d/ и /edit
-  SPREADSHEET_ID: '1SLgzJiWi9_pr_u1U2LoLb_cRO23VFyBv7vjjnKK6sul',
+  SPREADSHEET_ID: '1SLgzJiWi9_pr_u1U2LoLb_cRO23VFyBv7vjjnKK6suI',
+
+  // Имя файла таблицы в Google Drive — запасной вариант, если ID не сработал
+  TABLE_NAME: 'Свободное окно',
 
   // Имя листа с записями; создастся сам с шапкой
   BOOKINGS_SHEET: 'Bookings',
@@ -39,7 +47,7 @@ const SETTINGS = {
   ADMIN_TOKEN: 'PASTE_ADMIN_PIN',
 
   // Telegram: токен бота и chat_id владельца
-  TELEGRAM_BOT_TOKEN: '3232',
+  TELEGRAM_BOT_TOKEN: 'PASTE_BOT_TOKEN',
   TELEGRAM_CHAT_ID: 'PASTE_CHAT_ID',
 
   // Адрес сайта — из него строятся ссылки на manage.html
@@ -630,7 +638,7 @@ function botUsername_() {
   return (me && me.username) ? String(me.username) : '';
 }
 
-/* Отправка сообщения. true — только если Telegram ответил ok (раньше «успехом» считалась любая отправка) */
+/* Отправка сообщения. true — только если Telegram ответил ok */
 function tgSend_(chatId, text) {
   const token = tgToken_();
   if (!token || !chatId) return false;
@@ -780,12 +788,57 @@ function webhookSecret_(createIfMissing) {
   return s || '';
 }
 
-/* ═══════════════════ Открытые даты ═══════════════════ */
+/* ═══════════════════ Таблица: как её найти ═══════════════════ */
 
+/**
+ * Открывает таблицу. Порядок поиска:
+ *   1) SPREADSHEET_ID из Script properties / SETTINGS;
+ *   2) таблица, к которой привязан скрипт (Расширения → Apps Script) — ID не нужен вовсе;
+ *   3) файл TABLE_NAME на Google Drive (берётся первая таблица с таким именем).
+ * Если ничего не найдено — понятная ошибка вместо «Illegal spreadsheet id».
+ */
 function openSs_() {
-  const id = prop_('SPREADSHEET_ID');
-  if (!id || String(id).indexOf('PASTE_') === 0) throw new Error('SPREADSHEET_ID не заполнен');
-  return SpreadsheetApp.openById(id);
+  const id = String(prop_('SPREADSHEET_ID') || '').trim();
+  const tried = [];
+
+  if (id && id.indexOf('PASTE_') !== 0) {
+    try {
+      return SpreadsheetApp.openById(id);
+    } catch (e) {
+      tried.push('ID «' + id + '»: ' + (e && e.message || e));
+    }
+  } else {
+    tried.push('SPREADSHEET_ID не заполнен');
+  }
+
+  /* Привязанный скрипт: getActiveSpreadsheet() работает, если скрипт создан из таблицы */
+  try {
+    const active = SpreadsheetApp.getActiveSpreadsheet();
+    if (active) return active;
+    tried.push('привязанной таблицы нет');
+  } catch (e2) {
+    tried.push('привязанной таблицы нет');
+  }
+
+  /* Запасной вариант — та же таблица по имени файла */
+  const name = String(prop_('TABLE_NAME') || '').trim();
+  if (name) {
+    try {
+      const files = DriveApp.getFilesByName(name);
+      while (files.hasNext()) {
+        const f = files.next();
+        if (f.getMimeType() === MimeType.GOOGLE_SHEETS) {
+          return SpreadsheetApp.open(f);
+        }
+      }
+      tried.push('файл «' + name + '» в Google Drive не найден');
+    } catch (e3) {
+      tried.push('поиск по имени: ' + (e3 && e3.message || e3));
+    }
+  }
+
+  throw new Error('Не удалось открыть таблицу. ' + tried.join('; ') +
+    '. Откройте таблицу → Расширения → Apps Script (скрипт сам найдёт её) или впишите ID из адреса.');
 }
 
 function exceptionsSheet_() {
@@ -1053,11 +1106,19 @@ function nowIso_() {
 }
 
 /* ═══════════════════ Проверка после вставки ═══════════════════ */
+/**
+ * Запустите эту функцию один раз в редакторе Apps Script (кнопка Run):
+ * покажет, какая таблица найдена, колонки, бота, триггеры и открытые даты.
+ */
 function testSetup() {
+  const ss = openSs_();
+  Logger.log('Таблица найдена: «' + ss.getName() + '»');
+  Logger.log('ID таблицы: ' + ss.getId());
+  Logger.log('ID из настроек: ' + prop_('SPREADSHEET_ID'));
+
   const sh = getBookingsSheet_();
-  Logger.log('Таблица доступна, строк: ' + sh.getLastRow() + ' (ожидается 1 — только шапка)');
+  Logger.log('Лист записей: ' + sh.getName() + ', строк: ' + sh.getLastRow());
   Logger.log('Колонки: ' + sheetHeader_(sh).join(', '));
-  Logger.log('SPREADSHEET_ID: ' + prop_('SPREADSHEET_ID'));
   Logger.log('ADMIN_TOKEN заполнен: ' + (!!prop_('ADMIN_TOKEN') && String(prop_('ADMIN_TOKEN')).indexOf('PASTE_') !== 0));
   Logger.log('Telegram: токен ' + (tgToken_() ? 'задан' : 'НЕ задан') + ', chat владельца ' + (tgOwnerChat_() ? 'задан' : 'НЕ задан') + ', бот @' + (botUsername_() || '—'));
 
