@@ -924,7 +924,7 @@ function out_(obj, callback) {
   const json = JSON.stringify(obj);
   if (callback) {
     return ContentService.createTextOutput(callback + '(' + json + ')')
-      .setMimeType(ContentService.MimeType JAVASCRIPT_TYPO_GUARD);
+      .setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
   return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
 }
