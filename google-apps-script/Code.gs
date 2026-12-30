@@ -24,7 +24,7 @@
 /* ═══════════════════ НАСТРОЙКИ ═══════════════════ */
 const SETTINGS = {
   // ID таблицы — кусок адреса между /d/ и /edit
-  SPREADSHEET_ID: 'PASTE_SPREADSHEET_ID',
+  SPREADSHEET_ID: '1SLgzJIWi9_pr_u1U2LoLb_cRO23VFyBv7vjjnKK6suI',
 
   // Имя листа с записями; создастся сам с шапкой
   BOOKINGS_SHEET: 'Bookings',
@@ -924,7 +924,7 @@ function out_(obj, callback) {
   const json = JSON.stringify(obj);
   if (callback) {
     return ContentService.createTextOutput(callback + '(' + json + ')')
-      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+      .setMimeType(ContentService.MimeType JAVASCRIPT_TYPO_GUARD);
   }
   return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
 }
