@@ -25,6 +25,15 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const nowHm = () => `${String(new Date().getHours()).padStart(2,'0')}:${String(new Date().getMinutes()).padStart(2,'0')}`;
 const todayIso = () => iso(new Date());
 
+/* Ник в Telegram: @nick, nick или ссылка t.me/nick → '@nick'; '' — пусто; null — некорректно */
+function normalizeTelegram(v) {
+  let s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  s = s.replace(/^https?:\/\/(t\.me|telegram\.me)\//i, '').replace(/^@/, '').replace(/\/+$/, '');
+  if (!/^[A-Za-z0-9_]{4,32}$/.test(s)) return null;
+  return '@' + s;
+}
+
 /* ────────── Сообщения пользователю ────────── */
 function showMsg(text, kind, html) {
   const box = $('bk-msg');
@@ -247,8 +256,8 @@ function bindBooking() {
 
   $('bk-name').addEventListener('input', () => $('bk-name').classList.remove('bad'));
   $('bk-phone').addEventListener('input', () => $('bk-phone').classList.remove('bad'));
-  const em = $('bk-email');
-  if (em) em.addEventListener('input', () => em.classList.remove('bad'));
+  const tg = $('bk-telegram');
+  if (tg) tg.addEventListener('input', () => tg.classList.remove('bad'));
 
   $('bk-submit').addEventListener('click', onSubmit);
   $('bk-reset').addEventListener('click', resetForm);
@@ -264,26 +273,29 @@ async function onSubmit() {
     return;
   }
 
-  const nameEl = $('bk-name'), phoneEl = $('bk-phone');
+  const nameEl = $('bk-name'), phoneEl = $('bk-phone'), tgEl = $('bk-telegram');
   const name = nameEl.value.trim();
   const phone = phoneEl.value.trim();
   const digits = phone.replace(/\D/g, '');
   const commentEl = $('bk-comment');
   const comment = commentEl && commentEl.value ? commentEl.value.trim() : '';
-  const emailEl = $('bk-email');
-  const email = emailEl && emailEl.value ? emailEl.value.trim() : '';
+  const tgRaw = tgEl && tgEl.value ? tgEl.value.trim() : '';
+  const telegram = normalizeTelegram(tgRaw);
 
   let bad = false;
   if (name.length < 2) { nameEl.classList.add('bad'); bad = true; }
   if (digits.length < 10) { phoneEl.classList.add('bad'); bad = true; }
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { emailEl.classList.add('bad'); bad = true; }
-  if (bad) { showMsg('Проверьте имя, телефон и email — по ним мы найдём запись и предупредим, если что-то изменится.', 'err'); return; }
+  if (tgRaw && !telegram) { tgEl.classList.add('bad'); bad = true; }
+  if (bad) {
+    showMsg('Проверьте имя, телефон' + (tgRaw && !telegram ? ' и ник в Telegram (латиница, цифры, подчёркивание)' : '') + '.', 'err');
+    return;
+  }
 
   if (!state.date || !state.slot) {
     showMsg('Выберите день и свободное окошко.', 'err'); return;
   }
 
-  const payload = {name: name, phone: phone, contact: phone, email: email, date: state.date, time: state.slot, comment: comment};
+  const payload = {name: name, phone: phone, contact: phone, telegram: telegram || '', date: state.date, time: state.slot, comment: comment};
 
   sending = true;
   const btn = $('bk-submit');
@@ -306,7 +318,7 @@ async function onSubmit() {
     if (data && data.ok) {
       busySet.add(state.date + '|' + state.slot);
       updateBadge();
-      showSuccess(data.id, data.emailSent, email);
+      showSuccess(data.id);
     } else if (data && data.error === 'SLOT_BUSY') {
       loadBusy(() => { state.slot = null; renderSlots(); renderSummary(); });
       showMsg('Это окошко только что заняли. Выберите, пожалуйста, другое время — список обновлён.', 'err');
@@ -344,7 +356,7 @@ async function onSubmit() {
   }
 }
 
-function showSuccess(bookingId, emailSent, email) {
+function showSuccess(bookingId) {
   const d = new Date(state.date + 'T00:00:00');
   $('success-details').innerHTML =
     `<div>Запись №<b>${esc(bookingId || '—')}</b></div>` +
@@ -356,14 +368,9 @@ function showSuccess(bookingId, emailSent, email) {
 
   const note = $('success-note');
   if (note) {
-    if (emailSent) {
-      note.innerHTML = 'Письмо с кодом и ссылкой на управление записью отправлено на <b>' + esc(email) + '</b>. ' +
-        'Перенести или отменить запись можно на странице <a href="manage.html" style="text-decoration:underline">«Моя запись»</a>.';
-    } else if (email) {
-      note.innerHTML = 'Письмо отправить не удалось (сервер не подтвердил отправку). Запишите код: его достаточно, чтобы управлять записью на странице <a href="manage.html" style="text-decoration:underline">«Моя запись»</a>.';
-    } else {
-      note.innerHTML = 'Запись сохранена. Сохраните код записи — по нему и телефону можно перенести или отменить запись на странице <a href="manage.html" style="text-decoration:underline">«Моя запись»</a>.';
-    }
+    note.innerHTML = 'Запись сохранена. Сохраните код — по нему и телефону запись можно перенести или отменить на странице ' +
+      '<a href="manage.html" style="text-decoration:underline">«Моя запись»</a>. ' +
+      'Там же подключаются напоминания в Telegram.';
   }
 
   $('bk').querySelectorAll('.bk-step, .bk-footer').forEach(x => x.style.display = 'none');
@@ -377,7 +384,7 @@ function resetForm() {
   state.date = null; state.slot = null;
   $('bk-name').value = ''; $('bk-phone').value = '';
   const c = $('bk-comment'); if (c) c.value = '';
-  const e = $('bk-email'); if (e) { e.value = ''; e.classList.remove('bad'); }
+  const t = $('bk-telegram'); if (t) { t.value = ''; t.classList.remove('bad'); }
   $('bk-name').classList.remove('bad'); $('bk-phone').classList.remove('bad');
   $('bk').querySelectorAll('.bk-step, .bk-footer').forEach(x => x.style.display = '');
   $('bk-success').style.display = 'none';
@@ -417,7 +424,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   loadSchedule(() => {
-    /* если выбранная дата перестала быть открытой — сбрасываем */
     if (state.date && !openDays[state.date]) { state.date = null; state.slot = null; }
     renderDates(); renderSlots(); renderSummary(); updateBadge();
   });
