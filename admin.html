@@ -14,6 +14,23 @@
   .topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0}
   .topbar .back{color:var(--muted);font-size:14px}
   .topbar .back:hover{color:var(--text)}
+
+  /* График работы */
+  .sched{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px;margin-bottom:26px}
+  .sched h3{font-size:18px;margin-bottom:6px}
+  .sched .hint{margin-top:0;margin-bottom:16px}
+  .sched-row{display:grid;grid-template-columns:28px 140px 1fr;gap:12px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
+  .sched-row:last-of-type{border-bottom:none}
+  .sched-row input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);cursor:pointer}
+  .sched-row .day{font-weight:600;font-size:14.5px}
+  .sched-row input[type=text]{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--text);font-family:inherit;font-size:14px;outline:none}
+  .sched-row input[type=text]:focus{border-color:var(--accent)}
+  .sched-row input[type=text]:disabled{opacity:.45}
+  .sched-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+  @media(max-width:620px){
+    .sched-row{grid-template-columns:28px 1fr}
+    .sched-row input[type=text]{grid-column:1/-1}
+  }
 </style>
 </head>
 <body>
@@ -60,6 +77,18 @@
       <div class="stat"><b id="st-cancelled">—</b><span>отменённых</span></div>
     </div>
 
+    <!-- График работы: какие дни и в какое время вы принимаете -->
+    <div class="sched" id="sched">
+      <h3>График работы</h3>
+      <p class="hint">Отметьте дни, в которые принимаете, и впишите время через запятую (например: <code>09:00, 10:00, 11:30</code>). На сайте клиент увидит только эти дни и это время.</p>
+      <div id="sched-rows"></div>
+      <div class="sched-actions">
+        <button class="btn btn-primary" id="sched-save">Сохранить график</button>
+        <span class="hint" id="sched-hint" style="margin:0"></span>
+      </div>
+      <div class="msg" id="sched-msg"></div>
+    </div>
+
     <div class="admin-tabs" id="tabs">
       <button data-tab="all" class="on">Все</button>
       <button data-tab="future">Предстоящие</button>
@@ -91,11 +120,14 @@
 
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const MASTER_NAMES = {anna:'Анна', maria:'Мария', dmitry:'Дмитрий', olga:'Ольга', any:'Любой мастер'};
+  const MASTER_NAMES = {anna:'Анна', maria:'Мария', dmitry:'Дмитрий', olga:'Ольга'};
+  const DAYS = [1, 2, 3, 4, 5, 6, 7];
+  const DAY_NAMES = {1:'Понедельник', 2:'Вторник', 3:'Среда', 4:'Четверг', 5:'Пятница', 6:'Суббота', 7:'Воскресенье'};
 
   let token = '';
   let bookings = [];
   let tab = 'all';
+  let week = null;              // график: {"1":{on:true,slots:["09:00",…]}, …}
 
   /* ── Транспорт ───────────────────────────────────────────── */
 
@@ -152,6 +184,19 @@
     });
   }
 
+  /* POST к Apps Script: text/plain, чтобы браузер не делал CORS-preflight */
+  function apiPost(payload) {
+    return fetch(GAS, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+      redirect: 'follow'
+    }).then(res => res.text()).then(text => {
+      try { return JSON.parse(text); }
+      catch (e) { throw new Error('сервер вернул не JSON'); }
+    });
+  }
+
   /* ── Экран ───────────────────────────────────────────────── */
 
   function showLoginError(text) {
@@ -183,6 +228,7 @@
 
   function applyData(data) {
     bookings = data.bookings || [];
+    if (data.week) { week = data.week; renderSchedule(); }
     renderStats();
     renderTable();
     $('updated').textContent = 'Обновлено: ' + new Date().toLocaleTimeString('ru-RU') + (data.timezone ? ' · ' + data.timezone : '');
@@ -199,6 +245,83 @@
       errBox('Не удалось загрузить записи: ' + err.message);
     });
   }
+
+  /* ── График работы ───────────────────────────────────────── */
+
+  function renderSchedule() {
+    const w = week || {};
+    $('sched-rows').innerHTML = DAYS.map(d => {
+      const day = w[String(d)] || w[d] || {on: false, slots: []};
+      const slots = (day.slots || []).join(', ');
+      return `<div class="sched-row" data-day="${d}">
+        <input type="checkbox" ${day.on ? 'checked' : ''} aria-label="${DAY_NAMES[d]}">
+        <span class="day">${DAY_NAMES[d]}</span>
+        <input type="text" value="${esc(slots)}" ${day.on ? '' : 'disabled'}
+               placeholder="например: 09:00, 10:00, 11:30">
+      </div>`;
+    }).join('');
+    $('sched-hint').textContent = 'Время — по одному, через запятую. День без времени станет выходным.';
+  }
+
+  function collectSchedule() {
+    const out = {};
+    $('sched-rows').querySelectorAll('.sched-row').forEach(row => {
+      const on = row.querySelector('input[type=checkbox]').checked;
+      const txt = row.querySelector('input[type=text]').value || '';
+      const slots = txt.split(/[^0-9:]+/).map(s => s.trim()).filter(Boolean)
+        .map(s => {
+          const m = s.match(/^(\d{1,2}):?(\d{2})$/);
+          if (!m) return null;
+          const h = Number(m[1]), mi = Number(m[2]);
+          if (h > 23 || mi > 59) return null;
+          return ('0' + h).slice(-2) + ':' + ('0' + mi).slice(-2);
+        }).filter(Boolean);
+      out[row.dataset.day] = {on: on, slots: slots};
+    });
+    return out;
+  }
+
+  function schedMsg(text, kind) {
+    const m = $('sched-msg');
+    if (!text) { m.className = 'msg'; m.textContent = ''; return; }
+    m.className = 'msg show ' + (kind || 'info');
+    m.textContent = text;
+  }
+
+  $('sched-rows').addEventListener('change', e => {
+    if (e.target.type !== 'checkbox') return;
+    const row = e.target.closest('.sched-row');
+    row.querySelector('input[type=text]').disabled = !e.target.checked;
+  });
+
+  $('sched-save').addEventListener('click', () => {
+    if (!token) return;
+    const payload = collectSchedule();
+    /* день включён, а времени нет — предупреждаем до отправки */
+    const empty = DAYS.filter(d => payload[String(d)].on && !payload[String(d)].slots.length);
+    if (empty.length) {
+      schedMsg('Впишите время для: ' + empty.map(d => DAY_NAMES[d]).join(', ') +
+               '. Или снимите галочку, если это выходной.', 'err');
+      return;
+    }
+    schedMsg('Сохраняем…', 'info');
+    $('sched-save').disabled = true;
+    apiPost({ action: 'saveSchedule', token: token, week: payload }).then(data => {
+      $('sched-save').disabled = false;
+      if (!data || !data.ok) {
+        schedMsg('Не сохранилось: ' + ((data && data.message) || 'сервер отклонил запрос'), 'err');
+        return;
+      }
+      week = data.week || payload;
+      renderSchedule();
+      schedMsg('График сохранён. Сайт уже показывает новые дни и время.', 'ok');
+    }).catch(err => {
+      $('sched-save').disabled = false;
+      schedMsg('Не удалось сохранить: ' + err.message + '. Проверьте интернет и попробуйте ещё раз.', 'err');
+    });
+  });
+
+  /* ── Таблица записей ─────────────────────────────────────── */
 
   function filtered() {
     const t = todayIso();
@@ -278,9 +401,10 @@
 
   $('refresh-btn').addEventListener('click', load);
   $('logout-btn').addEventListener('click', () => {
-    token = ''; bookings = [];
+    token = ''; bookings = []; week = null;
     try { sessionStorage.removeItem('so_admin_pin'); } catch (err) {}
     $('pin').value = '';
+    $('sched-msg').className = 'msg';
     showLogin();
   });
 
