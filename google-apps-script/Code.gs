@@ -1,41 +1,39 @@
 /**
  * «Свободное Окно» — приём онлайн-записи через Google Apps Script.
  *
- * Что делает:
- *   doGet  — отдаёт список занятых окошек (всем) или все записи (с админ-токеном).
- *   doPost — принимает запись, проверяет занятость, пишет строку в таблицу,
- *            уведомляет владельца в Telegram (и по желанию — на почту).
+ * doGet  — отдаёт список занятых окошек (всем) или все записи (с админ-токеном).
+ * doPost — принимает запись, проверяет занятость, пишет строку в таблицу,
+ *          уведомляет владельца в Telegram (и по желанию — на почту).
  *
- * Куда вставлять свои значения — см. блок НАСТРОЙКИ ниже и SETUP_GAS.md.
- * Ничего не публикуйте в открытом виде: этот код остаётся внутри вашего Apps Script.
+ * Свои значения вставьте в блок SETTINGS ниже (или в Script properties).
+ * Инструкция — SETUP_GAS.md.
  */
 
 /* ═══════════════════ НАСТРОЙКИ ═══════════════════ */
 const SETTINGS = {
-  // • ID таблицы — кусок адреса между /d/ и /edit
+  // ID таблицы — кусок адреса между /d/ и /edit
   SPREADSHEET_ID: 'PASTE_SPREADSHEET_ID',
 
-  // • Имя листа; создастся сам с шапкой
+  // Имя листа; создастся сам с шапкой
   SHEET_NAME: 'Bookings',
 
-  // • ПИН владельца для admin.html (вводится на странице)
+  // ПИН владельца для admin.html
   ADMIN_TOKEN: 'PASTE_ADMIN_PIN',
 
-  // • Telegram: токен бота и chat_id владельца
+  // Telegram: токен бота и chat_id владельца
   TELEGRAM_BOT_TOKEN: 'PASTE_BOT_TOKEN',
   TELEGRAM_CHAT_ID: 'PASTE_CHAT_ID',
 
-  // • Почта владельца (дублирует уведомление, если SEND_EMAIL = true)
+  // Почта владельца (дублирует уведомление, если SEND_EMAIL = true)
   OWNER_EMAIL: 'PASTE_OWNER_EMAIL',
   SEND_EMAIL: false,
 
-  // • Часовой пояс, в котором записаны даты в таблице
+  // Часовой пояс, в котором записаны даты
   TIMEZONE: 'Europe/Moscow'
 };
 
-/* Значения выше можно перекрыть через Script Properties:
-   Project Settings → Script properties → например ADMIN_TOKEN.
-   Скриптовые свойства приоритетнее констант. */
+/* Значения можно перекрыть через Script properties
+   (Project Settings → Script properties): они приоритетнее констант. */
 function prop_(name) {
   const v = PropertiesService.getScriptProperties().getProperty(name);
   return (v !== null && v !== '' && String(v).trim() !== '') ? v : SETTINGS[name];
@@ -45,11 +43,16 @@ const HEADER = ['id', 'created', 'date', 'time', 'master', 'service', 'price', '
 const STATUS_NEW = 'new';
 const STATUS_CANCELLED = 'cancelled';
 
+/* Конкретные мастера — должны совпадать с MASTERS в app.js.
+   Нужны, чтобы при выборе «Любой мастер» (any) сервер сам назначал свободного. */
+const MASTER_IDS = ['anna', 'maria', 'dmitry'];
+const MASTER_ANY = 'any';
+
 /* ═══════════════════ doGet ═══════════════════ */
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
-  const callback = p.callback || '';          // JSONP: <script src="...?action=busy&callback=fn">
+  const callback = p.callback || '';          // JSONP: ...?action=busy&callback=fn
 
   try {
     const action = p.action || 'busy';
@@ -60,11 +63,11 @@ function doGet(e) {
 
     if (action === 'busy') {
       const rows = readBookings_();
-      // наружу отдаём только дату/время/мастера занятых окошек — без имён и телефонов
+      // наружу — только дата/время/мастер занятых окошек, без имён и телефонов
       const busy = rows
-        .filter(r => r.status !== STATUS_CANCELLED)
-        .filter(r => r.date && r.time && r.master)
-        .map(r => ({ date: r.date, time: r.time, master: r.master }));
+        .filter(function (r) { return r.status !== STATUS_CANCELLED; })
+        .filter(function (r) { return r.date && r.time && r.master; })
+        .map(function (r) { return { date: r.date, time: r.time, master: r.master }; });
       return out_({ ok: true, busy: busy, timezone: prop_('TIMEZONE'), time: nowIso_() }, callback);
     }
 
@@ -99,24 +102,22 @@ function doPost(e) {
     return out_({ ok: false, error: 'BAD_JSON', message: 'Некорректный формат запроса' });
   }
 
-  // у записи нет callback, но out_ одинаково умеет JSON
-
   const name = clean_(data.name).slice(0, 80);
   const contact = clean_(data.phone || data.contact).slice(0, 60);
   const date = clean_(data.date).slice(0, 10);
   const time = clean_(data.time).slice(0, 5);
-  const master = clean_(data.master).slice(0, 40);
+  let master = clean_(data.master).slice(0, 40);
   const service = clean_(data.service).slice(0, 120);
   const comment = clean_(data.comment).slice(0, 300);
   const price = Number(data.price) || 0;
 
-  // ── проверка обязательных полей
+  // ── обязательные поля
   const problems = [];
   if (name.length < 2) problems.push('name');
   if (!/^\d{10,15}$/.test(contact.replace(/\D/g, ''))) problems.push('phone');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) problems.push('date');
   if (!/^\d{2}:\d{2}$/.test(time)) problems.push('time');
-  if (!master || master === 'any') problems.push('master');
+  if (!master) problems.push('master');
   if (!service) problems.push('service');
   if (problems.length) {
     return out_({ ok: false, error: 'VALIDATION', fields: problems, message: 'Заполните обязательные поля' });
@@ -131,25 +132,42 @@ function doPost(e) {
       return out_({ ok: false, error: 'BUSY', message: 'Сервер занят, попробуйте ещё раз через несколько секунд' });
     }
 
-    // ── занят ли слот (перепроверяем внутри блокировки)
     const rows = readBookings_();
-    const taken = rows.some(function (r) {
-      return r.status !== STATUS_CANCELLED && r.date === date && r.time === time && r.master === master;
-    });
-    if (taken) {
-      return out_({ ok: false, error: 'SLOT_BUSY', message: 'Это окошко уже заняли — выберите другое' });
+    const cancelled = STATUS_CANCELLED;
+
+    function isTaken(masterId) {
+      return rows.some(function (r) {
+        return r.status !== cancelled && r.date === date && r.time === time && r.master === masterId;
+      });
     }
 
-    const id = ('B-' + Utilities.formatDate(new Date(), prop_('TIMEZONE'), 'yyMMdd') + '-' +
-      data.time.toString().replace(':', '') + '-' + Math.floor(1000 + Math.random() * 9000));
+    // «Любой мастер» — подбираем первого свободного
+    if (master === MASTER_ANY) {
+      const free = MASTER_IDS.filter(function (m) { return !isTaken(m); });
+      if (!free.length) {
+        return out_({ ok: false, error: 'SLOT_BUSY', message: 'На это время все мастера заняты — выберите другое окошко' });
+      }
+      master = free[0];
+    } else {
+      if (MASTER_IDS.indexOf(master) === -1) {
+        return out_({ ok: false, error: 'VALIDATION', fields: ['master'], message: 'Неизвестный мастер' });
+      }
+      if (isTaken(master)) {
+        return out_({ ok: false, error: 'SLOT_BUSY', message: 'Это окошко уже заняли — выберите другое' });
+      }
+    }
+
+    const id = 'B-' + Utilities.formatDate(new Date(), prop_('TIMEZONE'), 'yyMMdd') + '-' +
+      time.replace(':', '') + '-' + Math.floor(1000 + Math.random() * 9000);
     const created = new Date();
 
     const sheet = getSheet_();
     sheet.appendRow([id, created, date, time, master, service, price, name, contact, comment, STATUS_NEW]);
 
     // уведомления не должны ронять запись
-    try { notifyTelegram_({ id: id, date: date, time: time, master: master, service: service, price: price, name: name, contact: contact, comment: comment }); } catch (e1) {}
-    try { notifyEmail_({ id: id, date: date, time: time, master: master, service: service, price: price, name: name, contact: contact, comment: comment }); } catch (e2) {}
+    const booking = { id: id, date: date, time: time, master: master, service: service, price: price, name: name, contact: contact, comment: comment };
+    try { notifyTelegram_(booking); } catch (e1) {}
+    try { notifyEmail_(booking); } catch (e2) {}
 
     return out_({ ok: true, id: id, date: date, time: time, master: master });
 
@@ -274,8 +292,8 @@ function nowIso_() {
 /* ═══════════════════ Проверка после вставки ═══════════════════ */
 /**
  * Запустите эту функцию один раз в редакторе Apps Script (кнопка Run):
- * она проверит доступ к таблице, создаст лист с шапкой и вернёт несколько строк.
- * В логе (View → Logs) должно быть: «Таблица доступна, строк: N».
+ * проверит доступ к таблице, создаст лист с шапкой и напишет в лог.
+ * В логе (Execution log) должно быть: «Таблица доступна, строк: 1».
  */
 function testSetup() {
   const sh = getSheet_();
