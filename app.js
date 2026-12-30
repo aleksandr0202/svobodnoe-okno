@@ -1,5 +1,5 @@
 /* «Свободное Окно» — фронтенд записи.
-   Данные о занятости берутся из Google Apps Script Web App (см. config.js и SETUP_GAS.md).
+   Данные о занятости и графике работы берутся из Google Apps Script Web App (см. config.js и SETUP_GAS.md).
    Все запросы — без секретов: адрес веб-приложения публичный, PIN админки вводит владелец на admin.html. */
 
 /* ────────── Данные сайта ────────── */
@@ -26,16 +26,22 @@ const REAL_MASTERS = MASTERS.filter(m => m.id !== 'any').map(m => m.id);
 const CFG = Object.assign({
   gasUrl: 'PASTE_WEB_APP_URL',
   slotList: ['09:00','10:00','10:45','11:30','12:15','13:00','14:00','14:45','15:30','16:15','17:00','18:00','18:45','19:30','20:15'],
-  phone: '+7 900 123-45-67'
+  phone: '+7 900 123-45-67',
+  daysAhead: 21
 }, (window.APP_CONFIG || {}));
 
-const SLOTS = CFG.slotList;
+const SLOTS = CFG.slotList;                 // расписание по умолчанию, пока график не загружен
 const GAS_READY = !!CFG.gasUrl && CFG.gasUrl.indexOf('PASTE_') !== 0;
 
 const state = {service:null, master:null, date:null, slot:null};
 const busySet = new Set();     // ключи вида "2025-01-01|10:00|anna"
+
+let week = null;               // график работы с сервера: {"1":{on:true,slots:["09:00",...]}, ...}
+let daysAhead = Number(CFG.daysAhead) || 21;
 let busyLoaded = false;
 let busyError = false;
+let schedLoaded = false;
+let schedError = false;
 let sending = false;
 
 const $ = id => document.getElementById(id);
@@ -43,6 +49,26 @@ const fmtMoney = n => Number(n).toLocaleString('ru-RU') + ' ₽';
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const key = (date, time, master) => `${date}|${time}|${master}`;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ────────── График работы ────────── */
+
+/* 1 = понедельник … 7 = воскресенье */
+function dayNum(isoStr) {
+  const wd = new Date(isoStr + 'T00:00:00').getDay();   // 0 = воскресенье
+  return wd === 0 ? 7 : wd;
+}
+function daySched(isoStr) {
+  if (!week) return {on: true, slots: SLOTS};
+  return week[String(dayNum(isoStr))] || {on: false, slots: []};
+}
+function isDayOpen(isoStr) {
+  const d = daySched(isoStr);
+  return !!(d && d.on && d.slots && d.slots.length);
+}
+function slotsFor(isoStr) {
+  const d = daySched(isoStr);
+  return (d && d.on && d.slots) ? d.slots.slice() : [];
+}
 
 /* ────────── Сообщения пользователю ────────── */
 function showMsg(text, kind, html) {
@@ -57,55 +83,71 @@ function clearMsg() { const b = $('bk-msg'); if (b) b.className = 'msg'; }
 
 /* GET к Apps Script. Сначала обычный fetch: сервер отдаёт Access-Control-Allow-Origin: *,
    поэтому чтение разрешено. Если браузер запрос не дал (расширение, блокировщик, старый
-   WebView) — запасной путь JSONP через <script>. Имя gasJsonp оставлено прежним,
-   чтобы не менять остальной код. */
-function gasJsonp(params, cb, fail) {
+   WebView) — запасной путь JSONP через <script>. */
+function gasGet(params) {
   const query = Object.keys(params).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(params[k])).join('&');
   const url = CFG.gasUrl + (CFG.gasUrl.indexOf('?') === -1 ? '?' : '&') + query;
 
-  let done = false;
-  const timer = setTimeout(() => { finish(null, 'Таймаут соединения'); }, 15000);
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const timer = setTimeout(() => { finish(null, 'Таймаут соединения'); }, 15000);
 
-  function finish(data, err) {
-    if (done) return; done = true;
-    clearTimeout(timer);
-    if (data && data.ok) cb(data);
-    else (fail || showMsg)(err || (data && data.message) || 'Сервер вернул ошибку');
-  }
+    function finish(data, err) {
+      if (done) return; done = true;
+      clearTimeout(timer);
+      if (data && data.ok) resolve(data);
+      else reject(new Error(err || (data && data.message) || 'Сервер вернул ошибку'));
+    }
 
-  fetch(url, {method: 'GET', cache: 'no-store', redirect: 'follow'})
-    .then(res => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
-    .then(text => finish(JSON.parse(text)))
-    .catch(() => startJsonp());
+    fetch(url, {method: 'GET', cache: 'no-store', redirect: 'follow'})
+      .then(res => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
+      .then(text => finish(JSON.parse(text)))
+      .catch(() => startJsonp());
 
-  function startJsonp() {
-    if (done) return;
-    const cbName = '__gasCb_' + Math.random().toString(36).slice(2);
-    window[cbName] = data => {
-      try { delete window[cbName]; } catch (e) {}
-      const el = document.getElementById(cbName + '_s');
-      if (el) el.remove();
-      finish(data);
-    };
-    const s = document.createElement('script');
-    s.id = cbName + '_s';
-    s.src = url + '&callback=' + cbName;
-    s.onerror = () => finish(null, 'Не удалось связаться с сервером записи. Проверьте интернет и обновите страницу.');
-    document.body.appendChild(s);
-  }
+    function startJsonp() {
+      if (done) return;
+      const cbName = '__gasCb_' + Math.random().toString(36).slice(2);
+      window[cbName] = data => {
+        try { delete window[cbName]; } catch (e) {}
+        const el = document.getElementById(cbName + '_s');
+        if (el) el.remove();
+        finish(data);
+      };
+      const s = document.createElement('script');
+      s.id = cbName + '_s';
+      s.src = url + '&callback=' + cbName;
+      s.onerror = () => finish(null, 'Не удалось связаться с сервером записи. Проверьте интернет и обновите страницу.');
+      document.body.appendChild(s);
+    }
+  });
 }
 
 /* Загрузка занятых окошек с сервера */
 function loadBusy(cb) {
   if (!GAS_READY) { busyError = true; busyLoaded = true; cb && cb(); return; }
-  gasJsonp({ action: 'busy' }, data => {
+  gasGet({ action: 'busy' }).then(data => {
     busySet.clear();
     (data.busy || []).forEach(b => busySet.add(key(b.date, b.time, b.master)));
     busyLoaded = true; busyError = false;
-    if (cb) cb(); else { renderSlots(); updateBadge(); }
-  }, () => {
+    if (cb) cb(); else renderSlots();
+    updateBadge();
+  }).catch(() => {
     busyError = true; busyLoaded = true;
     if (cb) cb(); else renderSlots();
+  });
+}
+
+/* Загрузка графика работы (его задаёт владелец в админке) */
+function loadSchedule(cb) {
+  if (!GAS_READY) { schedError = true; schedLoaded = true; cb && cb(); return; }
+  gasGet({ action: 'schedule' }).then(data => {
+    week = data.week || null;
+    if (Number(data.daysAhead) > 0) daysAhead = Number(data.daysAhead);
+    schedLoaded = true; schedError = false;
+    if (cb) cb();
+  }).catch(() => {
+    schedError = true; schedLoaded = true;
+    if (cb) cb();
   });
 }
 
@@ -134,14 +176,15 @@ function updateBadge() {
   for (let i = 0; i < 7; i++) {
     const d = new Date(); d.setDate(d.getDate() + i);
     const ds = iso(d);
+    if (!isDayOpen(ds)) continue;
     let dayFree = 0;
-    SLOTS.forEach(t => { if (!isBusy('any', ds, t)) dayFree++; });
+    slotsFor(ds).forEach(t => { if (!isBusy('any', ds, t)) dayFree++; });
     total += dayFree;
     if (dayFree > 0) days++;
   }
   el.textContent = total > 0
     ? `Свободно ${total} окошек на ближайшие 7 дней`
-    : 'Свободных окошек на неделю нет — позвоните нам';
+    : 'Свободных окошек нет — позвоните нам';
 }
 
 /* ────────── Рендер шагов ────────── */
@@ -153,22 +196,35 @@ function renderMasters() {
   $('master-list').innerHTML = MASTERS.map(m =>
     `<button type="button" class="opt" data-id="${m.id}">${esc(m.name)}<small>${m.id === 'any' ? 'подберём свободного' : 'по записи'}</small></button>`).join('');
 }
+
+/* Даты: только те дни, которые владелец открыл в графике работы */
 function renderDates() {
-  const list = [...Array(7)].map((_, i) => {
+  const list = [];
+  for (let i = 0; i < daysAhead; i++) {
     const d = new Date(); d.setDate(d.getDate() + i);
-    const label = i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : d.toLocaleDateString('ru-RU', {weekday:'short'});
-    return {d, label, day: d.toLocaleDateString('ru-RU', {day:'numeric', month:'short'})};
-  });
-  const chips = list.map(x => `<button type="button" class="date-chip" data-iso="${iso(x.d)}"><span>${x.label}</span><b>${x.day}</b></button>`).join('');
-  $('date-list').innerHTML = chips + `<div class="hint" id="busy-status"></div>`;
+    const ds = iso(d);
+    if (week && !isDayOpen(ds)) continue;
+    list.push({iso: ds, d});
+  }
+  if (!list.length) {
+    $('date-list').innerHTML = '<div class="hint" style="padding:4px 0">Свободных дней для записи нет — позвоните нам</div>';
+    return;
+  }
+  $('date-list').innerHTML = list.map((x, i) => {
+    const label = i === 0 ? 'Сегодня' : (x.iso === iso(new Date(Date.now() + 864e5)) ? 'Завтра'
+      : x.d.toLocaleDateString('ru-RU', {weekday:'short'}));
+    const day = x.d.toLocaleDateString('ru-RU', {day:'numeric', month:'short'});
+    return `<button type="button" class="date-chip" data-iso="${x.iso}"><span>${label}</span><b>${day}</b></button>`;
+  }).join('');
 }
 
 function renderBusyStatus() {
   const el = $('busy-status');
   if (!el) return;
   if (!GAS_READY) { el.innerHTML = 'Онлайн-запись не настроена: укажите адрес веб-приложения в <b>config.js</b>.'; return; }
-  if (busyError) el.innerHTML = 'Не удалось загрузить занятость — список может быть неактуален.';
-  else if (busyLoaded) el.innerHTML = 'Занятость обновлена с сервера.';
+  if (schedError) { el.innerHTML = 'Не удалось загрузить график — показано расписание по умолчанию.'; return; }
+  if (busyError) { el.innerHTML = 'Не удалось загрузить занятость — список может быть неактуален.'; return; }
+  if (schedLoaded || busyLoaded) el.innerHTML = 'Расписание и занятость обновлены с сервера.';
 }
 
 function renderSlots() {
@@ -178,7 +234,13 @@ function renderSlots() {
     renderBusyStatus();
     return;
   }
-  box.innerHTML = SLOTS.map(t => {
+  const list = slotsFor(state.date);
+  if (!list.length) {
+    box.innerHTML = '<div class="hint" style="grid-column:1/-1">В этот день мы не принимаем — выберите другую дату.</div>';
+    renderBusyStatus();
+    return;
+  }
+  box.innerHTML = list.map(t => {
     const busy = isBusy(state.master.id, state.date, t);
     return `<button type="button" class="slot${busy ? ' busy' : ''}" data-t="${t}" ${busy ? 'disabled' : ''}>${t}</button>`;
   }).join('');
@@ -309,6 +371,12 @@ async function onSubmit() {
       state.slot = null;
       renderSummary();
       showMsg('Это окошко только что заняли. Выберите, пожалуйста, другое время — список обновлён.', 'err');
+    } else if (data && (data.error === 'DAY_CLOSED' || data.error === 'TIME_CLOSED')) {
+      /* владелец поменял график, пока страница была открыта — перечитываем и перерисовываем */
+      loadSchedule(() => { renderDates(); renderSlots(); });
+      state.slot = null;
+      renderSummary();
+      showMsg('Расписание изменилось — список дней и времени обновлён. Выберите, пожалуйста, другое время.', 'err');
     } else if (data && data.error === 'VALIDATION') {
       showMsg('Проверьте поля: ' + (data.fields || []).join(', ') + '. Заполните их и попробуйте снова.', 'err');
     } else {
@@ -379,6 +447,18 @@ document.addEventListener('DOMContentLoaded', () => {
   if ($('bk')) {
     renderServices(); renderMasters(); renderDates(); renderSlots(); renderSummary();
     bindBooking();
-    if (GAS_READY) loadBusy(); else { busyLoaded = true; busyError = true; renderSlots(); updateBadge(); }
+    if (GAS_READY) {
+      /* сначала график (от него зависит список дат), затем занятость */
+      loadSchedule(() => {
+        renderDates();
+        /* если выбранная дата стала выходной — сбрасываем её */
+        if (state.date && !isDayOpen(state.date)) { state.date = null; state.slot = null; }
+        renderSlots(); renderSummary(); updateBadge();
+      });
+      loadBusy();
+    } else {
+      busyLoaded = true; busyError = true; schedLoaded = true; schedError = true;
+      renderSlots(); updateBadge();
+    }
   }
 });
