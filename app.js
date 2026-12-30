@@ -123,7 +123,8 @@ function openDateList() {
   Object.keys(openDays).sort().forEach(ds => {
     if (ds < today) return;
     const diff = Math.round((new Date(ds + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
-    if (diff >= daysAhead) return;
+    /* сервер пропускает дату на самом горизонте (diff == daysAhead) — показываем и её */
+    if (diff > daysAhead) return;
     out.push(ds);
   });
   return out;
