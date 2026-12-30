@@ -36,7 +36,8 @@ const GAS_READY = !!CFG.gasUrl && CFG.gasUrl.indexOf('PASTE_') !== 0;
 const state = {service:null, master:null, date:null, slot:null};
 const busySet = new Set();     // ключи вида "2025-01-01|10:00|anna"
 
-let week = null;               // график работы с сервера: {"1":{on:true,slots:["09:00",...]}, ...}
+let week = null;               // недельный график с сервера: {"1":{on:true,slots:["09:00",...]}, ...}
+let exceptions = {};           // особые даты: {"2025-01-01":{on:false, slots:[]}}
 let daysAhead = Number(CFG.daysAhead) || 21;
 let busyLoaded = false;
 let busyError = false;
@@ -49,6 +50,7 @@ const fmtMoney = n => Number(n).toLocaleString('ru-RU') + ' ₽';
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const key = (date, time, master) => `${date}|${time}|${master}`;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nowHm = () => `${String(new Date().getHours()).padStart(2,'0')}:${String(new Date().getMinutes()).padStart(2,'0')}`;
 
 /* ────────── График работы ────────── */
 
@@ -57,7 +59,10 @@ function dayNum(isoStr) {
   const wd = new Date(isoStr + 'T00:00:00').getDay();   // 0 = воскресенье
   return wd === 0 ? 7 : wd;
 }
+/* Особая дата (из админки) важнее недельного графика */
 function daySched(isoStr) {
+  const ex = exceptions[isoStr];
+  if (ex) return ex;
   if (!week) return {on: true, slots: SLOTS};
   return week[String(dayNum(isoStr))] || {on: false, slots: []};
 }
@@ -137,11 +142,13 @@ function loadBusy(cb) {
   });
 }
 
-/* Загрузка графика работы (его задаёт владелец в админке) */
+/* Загрузка графика работы и особых дат (их задаёт владелец в админке) */
 function loadSchedule(cb) {
   if (!GAS_READY) { schedError = true; schedLoaded = true; cb && cb(); return; }
   gasGet({ action: 'schedule' }).then(data => {
     week = data.week || null;
+    exceptions = {};
+    (data.exceptions || []).forEach(x => { exceptions[x.date] = {on: !!x.on, slots: x.slots || []}; });
     if (Number(data.daysAhead) > 0) daysAhead = Number(data.daysAhead);
     schedLoaded = true; schedError = false;
     if (cb) cb();
@@ -197,13 +204,13 @@ function renderMasters() {
     `<button type="button" class="opt" data-id="${m.id}">${esc(m.name)}<small>${m.id === 'any' ? 'подберём свободного' : 'по записи'}</small></button>`).join('');
 }
 
-/* Даты: только те дни, которые владелец открыл в графике работы */
+/* Даты: только те дни, которые владелец открыл в графике работы (или особой датой) */
 function renderDates() {
   const list = [];
   for (let i = 0; i < daysAhead; i++) {
     const d = new Date(); d.setDate(d.getDate() + i);
     const ds = iso(d);
-    if (week && !isDayOpen(ds)) continue;
+    if ((week || Object.keys(exceptions).length) && !isDayOpen(ds)) continue;
     list.push({iso: ds, d});
   }
   if (!list.length) {
@@ -240,8 +247,11 @@ function renderSlots() {
     renderBusyStatus();
     return;
   }
+  const isToday = state.date === iso(new Date());
+  const hm = nowHm();
   box.innerHTML = list.map(t => {
-    const busy = isBusy(state.master.id, state.date, t);
+    const past = isToday && t <= hm;               // время сегодня уже прошло
+    const busy = past || isBusy(state.master.id, state.date, t);
     return `<button type="button" class="slot${busy ? ' busy' : ''}" data-t="${t}" ${busy ? 'disabled' : ''}>${t}</button>`;
   }).join('');
   renderBusyStatus();
@@ -377,6 +387,21 @@ async function onSubmit() {
       state.slot = null;
       renderSummary();
       showMsg('Расписание изменилось — список дней и времени обновлён. Выберите, пожалуйста, другое время.', 'err');
+    } else if (data && data.error === 'DATE_PAST') {
+      loadSchedule(() => { renderDates(); });
+      state.date = null; state.slot = null;
+      renderSlots(); renderSummary();
+      showMsg('Эта дата уже прошла. Выберите, пожалуйста, другую дату.', 'err');
+    } else if (data && data.error === 'DATE_FAR') {
+      loadSchedule(() => { renderDates(); });
+      state.date = null; state.slot = null;
+      renderSlots(); renderSummary();
+      showMsg('На эту дату запись ещё не открыта. Выберите, пожалуйста, дату поближе.', 'err');
+    } else if (data && data.error === 'TIME_PAST') {
+      loadBusy(() => { renderSlots(); renderSummary(); });
+      state.slot = null;
+      renderSummary();
+      showMsg('Это время уже прошло. Выберите, пожалуйста, более позднее время.', 'err');
     } else if (data && data.error === 'VALIDATION') {
       showMsg('Проверьте поля: ' + (data.fields || []).join(', ') + '. Заполните их и попробуйте снова.', 'err');
     } else {
