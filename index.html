@@ -23,6 +23,7 @@
       <a href="#masters">Мастера</a>
       <a href="#faq">Вопросы</a>
       <a href="#contacts">Контакты</a>
+      <a href="manage.html">Моя запись</a>
     </nav>
     <div class="nav-cta">
       <a href="tel:+79001234567" class="btn btn-ghost">+7 900 123-45-67</a>
@@ -83,6 +84,10 @@
           <button class="btn btn-primary" id="bk-submit" disabled>Записаться</button>
         </div>
         <div class="field" style="margin-top:12px">
+          <label for="bk-email">Email для подтверждения (необязательно)</label>
+          <input id="bk-email" type="email" autocomplete="email" placeholder="you@example.ru">
+        </div>
+        <div class="field" style="margin-top:12px">
           <label for="bk-comment">Комментарий (необязательно)</label>
           <input id="bk-comment" type="text" maxlength="300" placeholder="Например: пожелания к стрижке">
         </div>
@@ -98,11 +103,14 @@
         <div class="big">🎉</div>
         <h3>Вы записаны!</h3>
         <div class="success-details" id="success-details"></div>
-        <p>Запись сохранена. Если планы изменятся — позвоните нам, и мы перенесём время на другое окошко.</p>
-        <button class="btn btn-ghost" id="bk-reset">Записаться ещё раз</button>
+        <p id="success-note">Запись сохранена. Если планы изменятся — отмените или перенесите её на странице <a href="manage.html" style="text-decoration:underline">«Моя запись»</a> (понадобятся код и телефон) либо позвоните нам.</p>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+          <a class="btn btn-ghost" href="manage.html" id="bk-manage-link">Управлять записью</a>
+          <button class="btn btn-ghost" id="bk-reset">Записаться ещё раз</button>
+        </div>
       </div>
     </div>
-    <p class="hint" style="margin-top:14px">Владелец салона: <a href="admin.html" style="text-decoration:underline">календарь записей →</a></p>
+    <p class="hint" style="margin-top:14px">Уже записывались? <a href="manage.html" style="text-decoration:underline">Проверить, перенести или отменить запись →</a></p>
   </div>
 </section>
 
@@ -141,9 +149,9 @@
     <p class="sub reveal">Никаких «перезвоните позже» и очередей по субботам.</p>
     <div class="grid grid-3">
       <div class="card reveal"><span class="ico">⚡</span><h3>Запись за 30 секунд</h3><p>Виджет на сайте. Вы видите только реально свободные окошки — выбрать занятое время не получится.</p></div>
-      <div class="card reveal"><span class="ico">✅</span><h3>Подтверждение сразу</h3><p>Номер записи появляется на экране, а мы получаем заявку мгновенно и уже ждём вас в назначенное время.</p></div>
-      <div class="card reveal"><span class="ico">🕐</span><h3>Работаем с 7:00</h3><p>Успеете привести ребёнка перед школой или постричься перед работой. До 21:00 — тоже принимаем.</p></div>
-      <div class="card reveal"><span class="ico">👤</span><h3>Ваш мастер</h3><p>Постоянные мастера, но записаться можно на любое свободное окошко — не нужно выбирать конкретного.</p></div>
+      <div class="card reveal"><span class="ico">✅</span><h3>Подтверждение сразу</h3><p>Номер записи появляется на экране. Если оставите email — придёт письмо с кодом и ссылкой на управление записью.</p></div>
+      <div class="card reveal"><span class="ico">🔁</span><h3>Легко перенести</h3><p>На странице «Моя запись» можно перенести или отменить запись — по коду и телефону, без звонков.</p></div>
+      <div class="card reveal"><span class="ico">🔔</span><h3>Напоминание</h3><p>За день до визита пришлём напоминание на почту, а владельцу — в Telegram.</p></div>
       <div class="card reveal"><span class="ico">💳</span><h3>Оплата на месте</h3><p>Карта, наличные, СБП.</p></div>
       <div class="card reveal"><span class="ico">☕</span><h3>Если опаздываете</h3><p>Окошко держим 10 минут. Опоздали сильнее — позвоните, мы подберём ближайшее свободное время.</p></div>
     </div>
@@ -170,8 +178,9 @@
     <h2 class="reveal">Частые вопросы</h2>
     <p class="sub reveal">Не нашли ответ — позвоните: +7 900 123-45-67.</p>
     <div class="faq">
-      <details class="reveal"><summary>Можно ли перенести или отменить запись?</summary><p>Да, бесплатно и в любой момент — по телефону. Просим предупредить минимум за 2 часа, чтобы окошко досталось другому клиенту.</p></details>
+      <details class="reveal"><summary>Можно ли перенести или отменить запись?</summary><p>Да, самостоятельно — на странице <a href="manage.html" style="text-decoration:underline">«Моя запись»</a>: понадобятся код записи и телефон. Или позвоните нам не позднее чем за 2 часа до визита.</p></details>
       <details class="reveal"><summary>Почему в списке нет некоторых дней?</summary><p>Мы показываем только те дни и часы, когда салон работает и есть место. Если дня нет в списке — в этот день не принимаем или всё занято.</p></details>
+      <details class="reveal"><summary>Придёт ли подтверждение?</summary><p>Код записи вы видите сразу на экране. Если указали email — на него придёт письмо с кодом и ссылкой, а за день до визита — напоминание.</p></details>
       <details class="reveal"><summary>Что делать, если я опаздываю?</summary><p>Мы держим окошко 10 минут. Если опоздание больше — позвоните, мы подберём ближайшее свободное время.</p></details>
       <details class="reveal"><summary>Нужна ли предоплата?</summary><p>Нет, оплата на месте после услуги.</p></details>
     </div>
@@ -199,7 +208,7 @@
 <footer>
   <div class="wrap foot">
     <div>© 2025 «Свободное Окно» — парикмахерская и барбершоп</div>
-    <div><a href="#top">Наверх ↑</a></div>
+    <div><a href="manage.html">Моя запись</a> · <a href="#top">Наверх ↑</a></div>
   </div>
 </footer>
 
