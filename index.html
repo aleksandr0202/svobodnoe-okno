@@ -84,9 +84,10 @@
           <button class="btn btn-primary" id="bk-submit" disabled>Записаться</button>
         </div>
         <div class="field" style="margin-top:12px">
-          <label for="bk-email">Email для подтверждения (необязательно)</label>
-          <input id="bk-email" type="email" autocomplete="email" placeholder="you@example.ru">
+          <label for="bk-telegram">Telegram (необязательно)</label>
+          <input id="bk-telegram" type="text" autocomplete="off" placeholder="@nickname">
         </div>
+        <div class="hint" style="margin-top:6px">Укажите, если хотите получить напоминание за день до визита — подключить его можно на странице <a href="manage.html" style="text-decoration:underline">«Моя запись»</a>.</div>
         <div class="field" style="margin-top:12px">
           <label for="bk-comment">Комментарий (необязательно)</label>
           <input id="bk-comment" type="text" maxlength="300" placeholder="Например: пожелания к стрижке">
@@ -149,9 +150,9 @@
     <p class="sub reveal">Никаких «перезвоните позже» и очередей по субботам.</p>
     <div class="grid grid-3">
       <div class="card reveal"><span class="ico">⚡</span><h3>Запись за 30 секунд</h3><p>Виджет на сайте. Вы видите только реально свободные окошки — выбрать занятое время не получится.</p></div>
-      <div class="card reveal"><span class="ico">✅</span><h3>Подтверждение сразу</h3><p>Номер записи появляется на экране. Если оставите email — придёт письмо с кодом и ссылкой на управление записью.</p></div>
+      <div class="card reveal"><span class="ico">✅</span><h3>Подтверждение сразу</h3><p>Номер записи появляется на экране. А если указать Telegram — напоминание придёт туда же, от нашего бота.</p></div>
       <div class="card reveal"><span class="ico">🔁</span><h3>Легко перенести</h3><p>На странице «Моя запись» можно перенести или отменить запись — по коду и телефону, без звонков.</p></div>
-      <div class="card reveal"><span class="ico">🔔</span><h3>Напоминание</h3><p>За день до визита пришлём напоминание на почту, а владельцу — в Telegram.</p></div>
+      <div class="card reveal"><span class="ico">🔔</span><h3>Напоминание</h3><p>За день до визита напомним клиенту в Telegram, а владельцу — сообщением от бота.</p></div>
       <div class="card reveal"><span class="ico">💳</span><h3>Оплата на месте</h3><p>Карта, наличные, СБП.</p></div>
       <div class="card reveal"><span class="ico">☕</span><h3>Если опаздываете</h3><p>Окошко держим 10 минут. Опоздали сильнее — позвоните, мы подберём ближайшее свободное время.</p></div>
     </div>
@@ -180,7 +181,7 @@
     <div class="faq">
       <details class="reveal"><summary>Можно ли перенести или отменить запись?</summary><p>Да, самостоятельно — на странице <a href="manage.html" style="text-decoration:underline">«Моя запись»</a>: понадобятся код записи и телефон. Или позвоните нам не позднее чем за 2 часа до визита.</p></details>
       <details class="reveal"><summary>Почему в списке нет некоторых дней?</summary><p>Мы показываем только те дни и часы, когда салон работает и есть место. Если дня нет в списке — в этот день не принимаем или всё занято.</p></details>
-      <details class="reveal"><summary>Придёт ли подтверждение?</summary><p>Код записи вы видите сразу на экране. Если указали email — на него придёт письмо с кодом и ссылкой, а за день до визита — напоминание.</p></details>
+      <details class="reveal"><summary>Придёт ли подтверждение?</summary><p>Код записи вы видите сразу на экране. Если указали Telegram и подключили напоминания на странице «Моя запись» — напомним за день до визита.</p></details>
       <details class="reveal"><summary>Что делать, если я опаздываю?</summary><p>Мы держим окошко 10 минут. Если опоздание больше — позвоните, мы подберём ближайшее свободное время.</p></details>
       <details class="reveal"><summary>Нужна ли предоплата?</summary><p>Нет, оплата на месте после услуги.</p></details>
     </div>
