@@ -27,7 +27,7 @@
 /* ═══════════════════ НАСТРОЙКИ ═══════════════════ */
 const SETTINGS = {
   // ID таблицы — кусок адреса между /d/ и /edit
-  SPREADSHEET_ID: '1SLgzJiWi9_pr_u1U2LoLb_cRO23VFyBv7vjjnKK6suI',
+  SPREADSHEET_ID: '1SLgzJiWi9_pr_u1U2LoLb_cRO23VFyBv7vjjnKK6sul',
 
   // Имя листа с записями; создастся сам с шапкой
   BOOKINGS_SHEET: 'Bookings',
