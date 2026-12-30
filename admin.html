@@ -18,7 +18,7 @@
 *{margin:0;padding:0;box-sizing:border-box}
 html{color-scheme:dark}
 body{background:radial-gradient(900px 480px at 88% -8%,rgba(255,176,46,.10),transparent 60%),var(--bg);color:var(--text);font-family:'Manrope',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;min-height:100vh}
-button,input,select{font-family:inherit;font-size:inherit}
+button,input{font-family:inherit;font-size:inherit}
 a{color:inherit;text-decoration:none}
 [hidden]{display:none!important}
 
@@ -50,7 +50,7 @@ a{color:inherit;text-decoration:none}
 .screen-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
 .screen-top h1{font-size:clamp(24px,3vw,32px);font-weight:800;letter-spacing:-.03em}
 .sync{color:var(--muted);font-size:13px}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;align-items:start}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:20px;align-items:start}
 .cal-card,.day-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.28)}
 .day-card{position:sticky;top:84px}
 
@@ -65,8 +65,7 @@ a{color:inherit;text-decoration:none}
 .cell.void{background:transparent;border:none;cursor:default}
 .cell.past{opacity:.45}
 .cell.closed{background:repeating-linear-gradient(135deg,var(--panel2) 0 8px,#141a26 8px 16px);color:var(--muted)}
-.cell.ex-closed{background:rgba(255,107,107,.12);border-color:rgba(255,107,107,.45)}
-.cell.ex-open{background:rgba(62,207,142,.12);border-color:rgba(62,207,142,.45)}
+.cell.open{background:rgba(62,207,142,.10);border-color:rgba(62,207,142,.38)}
 .cell.range{background:rgba(255,176,46,.10);border-color:rgba(255,176,46,.4);opacity:1}
 .cell.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,176,46,.35),0 14px 30px rgba(255,176,46,.18);background:linear-gradient(160deg,rgba(255,176,46,.18),rgba(255,138,61,.08));opacity:1}
 .cell.today .num{color:var(--accent)}
@@ -79,9 +78,8 @@ a{color:inherit;text-decoration:none}
 .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;font-size:12.5px;color:var(--muted)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .legend i{width:12px;height:12px;border-radius:4px;border:1px solid var(--line);display:inline-block}
+.lg-open{background:rgba(62,207,142,.25);border-color:rgba(62,207,142,.6)}
 .lg-closed{background:repeating-linear-gradient(135deg,#1a2131 0 3px,#141a26 3px 6px)}
-.lg-ex-open{background:rgba(62,207,142,.25);border-color:rgba(62,207,142,.6)}
-.lg-ex-closed{background:rgba(255,107,107,.25);border-color:rgba(255,107,107,.6)}
 
 .day-card h3{font-size:18px;font-weight:800;letter-spacing:-.02em}
 .day-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
@@ -106,20 +104,12 @@ a{color:inherit;text-decoration:none}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:8px}
 .tslot{padding:10px 4px;border-radius:11px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-weight:700;font-size:13.5px;cursor:pointer;transition:.15s}
 .tslot:hover{border-color:var(--accent)}
-.tslot.active{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#1a1206;border-color:transparent;box-shadow:0 8px 20px rgba(255,176,46,.25)}
-.tslot.busy{opacity:.35;cursor:not-allowed;text-decoration:line-through}
+.tslot.busy{opacity:.4;cursor:not-allowed;text-decoration:line-through}
 .tslot.busy:hover{border-color:var(--line)}
 
-.custom-time{margin-top:10px;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.custom-time input[type=time]{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;color:var(--text)}
-
-.form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-.field{display:flex;flex-direction:column;gap:5px}
-.field.wide{grid-column:1/-1}
-.field label{font-size:12px;font-weight:600;color:var(--muted)}
-.field input,.field select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:10px 12px;color:var(--text);font-size:13.5px;outline:none}
-.field input:focus,.field select:focus{border-color:var(--accent)}
-.wide-btn{width:100%;margin-top:14px;padding:13px 16px}
+.slot-input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:11px 13px;color:var(--text);font-size:14.5px;outline:none;margin-top:10px}
+.slot-input:focus{border-color:var(--accent)}
+.slot-hint{font-size:12.5px;color:var(--muted);margin-top:8px}
 
 .day-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px dashed var(--line)}
 .day-actions .btn{padding:8px 12px;font-size:13px}
@@ -144,7 +134,6 @@ a{color:inherit;text-decoration:none}
   .cell{min-height:60px;padding:6px;border-radius:11px}
   .num{font-size:14px}
   .note,.chips,.more{display:none}
-  .form{grid-template-columns:1fr}
   .cal-card,.day-card{padding:14px;border-radius:18px}
   .logo .tag{display:none}
 }
@@ -178,7 +167,7 @@ a{color:inherit;text-decoration:none}
 
   <section id='admin-screen' hidden>
     <div class='screen-top'>
-      <h1>Записи клиентов</h1>
+      <h1>Календарь приёма</h1>
       <span class='sync' id='sync-state'></span>
     </div>
 
@@ -192,9 +181,8 @@ a{color:inherit;text-decoration:none}
         </div>
         <div class='cal-grid' id='cal-grid'></div>
         <div class='legend'>
+          <span><i class='lg-open'></i> принимаю</span>
           <span><i class='lg-closed'></i> выходной</span>
-          <span><i class='lg-ex-open'></i> открыт особо</span>
-          <span><i class='lg-ex-closed'></i> закрыт особо</span>
           <span>Shift+клик — выбрать период</span>
         </div>
       </div>
@@ -215,31 +203,12 @@ a{color:inherit;text-decoration:none}
   const GAS = CFG.gasUrl || '';
   const READY = GAS && GAS.indexOf('PASTE_') !== 0;
 
-  const MASTERS = [
-    {id:'any', name:'Любой мастер'},
-    {id:'anna', name:'Анна'},
-    {id:'maria', name:'Мария'},
-    {id:'dmitry', name:'Дмитрий'},
-    {id:'olga', name:'Ольга'}
-  ];
-  const MASTER_NAMES = {anna:'Анна', maria:'Мария', dmitry:'Дмитрий', olga:'Ольга'};
-  const REAL_MASTERS = ['anna', 'maria', 'dmitry', 'olga'];
-  const SERVICES = [
-    {name:'Женская стрижка', price:1500},
-    {name:'Мужская стрижка', price:800},
-    {name:'Окрашивание', price:3500},
-    {name:'Укладка / сушка', price:1000},
-    {name:'Бритьё и борода', price:700},
-    {name:'Уход для волос', price:1200}
-  ];
-
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
   const pad2 = n => String(n).padStart(2, '0');
   const isoOf = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
   function parseIso(s) { const p = String(s || '').split('-'); return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])); }
   const todayIso = () => isoOf(new Date());
-  function dayNum(iso) { const wd = parseIso(iso).getDay(); return wd === 0 ? 7 : wd; }
   function firstOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
   function fmtDate(iso) { return parseIso(iso).toLocaleDateString('ru-RU', {day:'numeric', month:'long', year:'numeric'}); }
   function fmtWeekday(iso) { return parseIso(iso).toLocaleDateString('ru-RU', {weekday:'long', day:'numeric', month:'long'}); }
@@ -248,13 +217,14 @@ a{color:inherit;text-decoration:none}
 
   let token = '';
   let bookings = [];
-  let week = null;
-  let exceptions = {};
+  let exceptions = {};          // {"2026-01-05": {on:true, slots:['09:00'], note:''}}
   let view = firstOfMonth(new Date());
   let selFrom = '';
   let selTo = '';
-  let form = {time:'', master:'any', service:'', price:'', name:'', phone:'', comment:''};
-  let busySend = false;
+  let timeDraft = '';           // поле времени в панели дня
+  let rangeTime = '';           // поле времени в панели периода
+
+  const DEFAULT_SLOTS = ['09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00'];
 
   /* ── Транспорт: GET fetch → JSONP, POST text/plain ── */
   function buildUrl(params) {
@@ -312,18 +282,13 @@ a{color:inherit;text-decoration:none}
     toastTimer = setTimeout(() => { t.className = 'toast'; }, 3200);
   }
 
-  /* ── График и особые даты ── */
-  function weekSched(iso) { const w = week || {}; return w[String(dayNum(iso))] || {on:false, slots:[]}; }
-  function daySched(iso) { const ex = exceptions[iso]; if (ex) return ex; return weekSched(iso); }
-  function isOpen(iso) { const s = daySched(iso); return !!(s && s.on && s.slots && s.slots.length); }
-  function defaultSlots() {
-    const w = week || {};
-    for (let d = 1; d <= 7; d++) {
-      const x = w[String(d)];
-      if (x && x.on && x.slots && x.slots.length) return x.slots.slice();
-    }
-    return ['10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00'];
+  /* ── Дни и время ── */
+  function daySlots(iso) {
+    const ex = exceptions[iso];
+    return (ex && ex.on && ex.slots) ? ex.slots.slice() : [];
   }
+  function isOpen(iso) { return daySlots(iso).length > 0; }
+  function slotsToString(list) { return (list || []).join(', '); }
 
   /* ── Календарь месяца ── */
   function renderCalendar() {
@@ -336,13 +301,11 @@ a{color:inherit;text-decoration:none}
     for (let i = 0; i < firstDow; i++) h += `<div class='cell void'></div>`;
     for (let d = 1; d <= dim; d++) {
       const ds = y + '-' + pad2(m + 1) + '-' + pad2(d);
-      const ex = exceptions[ds];
       const open = isOpen(ds);
       const list = bookings.filter(b => b.date === ds && b.status !== 'cancelled').sort((a, b) => a.time < b.time ? -1 : 1);
       let cls = 'cell';
       if (ds < today) cls += ' past';
-      if (ex) cls += ex.on ? ' ex-open' : ' ex-closed';
-      else if (!open) cls += ' closed';
+      cls += open ? ' open' : ' closed';
       if (ds === today) cls += ' today';
       if (selFrom && selTo && selFrom !== selTo && ds >= selFrom && ds <= selTo) cls += ' range';
       if (ds === selFrom || ds === selTo) cls += ' sel';
@@ -367,85 +330,72 @@ a{color:inherit;text-decoration:none}
   function renderRange() {
     const days = countDays(selFrom, selTo);
     return `<div class='day-head'><h3>${esc(fmtDate(selFrom))} — ${esc(fmtDate(selTo))}</h3><span class='badge'>${days} дн.</span></div>` +
-      `<p class='day-sub'>Период выбран. Действия ниже применятся ко всем дням периода.</p>` +
-      `<div class='day-actions' style='border-top:none;padding-top:0'>` +
+      `<p class='day-sub'>Действия ниже применятся ко всем дням периода.</p>` +
+      `<div class='section-title'>Время приёма</div>` +
+      `<input class='slot-input' id='r-time' placeholder='09:00, 10:00, 11:30' value='${esc(rangeTime)}'>` +
+      `<div class='slot-hint'>Через запятую, 24 часа. Так время откроется во все дни периода.</div>` +
+      `<div class='day-actions' style='border-top:none;padding-top:14px'>` +
+      `<button class='btn btn-primary' data-act='open-range'>Открыть дни с этим временем</button>` +
       `<button class='btn btn-ghost' data-act='close-range'>Сделать выходными</button>` +
       `<button class='btn btn-ghost' data-act='clear-range'>Снять особые даты</button></div>`;
   }
 
   function renderSingleDay() {
     const ds = selFrom;
-    const s = daySched(ds);
-    const open = isOpen(ds);
-    const ex = exceptions[ds];
+    const slots = daySlots(ds);
+    const open = slots.length > 0;
     const past = ds < todayIso();
     const list = bookings.filter(b => b.date === ds).sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
 
-    const badge = ex
-      ? (ex.on ? `<span class='badge open'>открыт особо</span>` : `<span class='badge dayoff'>закрыт особо</span>`)
-      : (open ? `<span class='badge open'>рабочий день</span>` : `<span class='badge dayoff'>выходной</span>`);
+    const badge = open
+      ? `<span class='badge open'>принимаю · ${slots.length} окошек</span>`
+      : `<span class='badge dayoff'>выходной</span>`;
 
     const rows = list.length ? list.map(function (b) {
       const canc = b.status === 'cancelled';
-      const info = [b.service, b.price ? b.price + ' ₽' : '', MASTER_NAMES[b.master] || b.master].filter(Boolean).join(' · ');
       const cls = 'bk' + (canc ? ' canc' : '');
       const act = canc ? 'restore' : 'cancel';
       const icls = 'ic' + (canc ? '' : ' danger');
       const ttl = canc ? 'Вернуть запись' : 'Отменить запись';
       return `<div class='${cls}'>` +
         `<div class='bk-time'>${esc(b.time)}</div>` +
-        `<div class='bk-info'><b>${esc(b.name || 'Клиент')}</b><span>${esc(info || '—')}</span>` +
+        `<div class='bk-info'><b>${esc(b.name || 'Клиент')}</b>` +
         (b.contact ? `<span>${esc(b.contact)}</span>` : '') +
         (b.comment ? `<span>${esc(b.comment)}</span>` : '') +
         `</div>` +
         `<button class='${icls}' data-act='${act}' data-id='${esc(b.id)}' title='${ttl}'>${canc ? '↺' : '✕'}</button></div>`;
     }).join('') : `<p class='empty'>На этот день записей нет</p>`;
 
-    let bookBlock = '';
+    let editBlock = '';
     if (!past) {
-      const slots = (s && s.on && s.slots) ? s.slots : [];
-      const slotsHtml = slots.length ? `<div class='slots'>${slots.map(function (t) {
-        const allBusy = REAL_MASTERS.every(function (m) {
-          return list.some(function (b) { return b.status !== 'cancelled' && b.time === t && b.master === m; });
-        });
-        const cls = 'tslot' + (form.time === t ? ' active' : '') + (allBusy ? ' busy' : '');
-        return `<button type='button' class='${cls}' data-time='${t}'${allBusy ? ' disabled' : ''}>${t}</button>`;
-      }).join('')}</div>` : `<p class='empty'>По графику день выходной — укажите время вручную.</p>`;
+      const grid = slots.length
+        ? `<div class='slots'>${slots.map(function (t) {
+            const busy = list.some(function (b) { return b.status !== 'cancelled' && b.time === t; });
+            return `<button type='button' class='tslot${busy ? ' busy' : ''}' disabled title='${busy ? 'уже занято' : 'свободно'}'>${esc(t)}</button>`;
+          }).join('')}</div>`
+        : `<p class='empty'>День закрыт — на сайте его не видно.</p>`;
 
-      bookBlock = `<div class='section-title'>Новая запись</div>` + slotsHtml +
-        `<div class='custom-time'><label>Время</label>` +
-        `<input type='time' id='f-time' step='900' value='${esc(form.time)}'></div>` +
-        `<div class='form'>` +
-          `<div class='field'><label>Мастер</label><select id='f-master'>` +
-            MASTERS.map(m => `<option value='${m.id}'${form.master === m.id ? ' selected' : ''}>${esc(m.name)}</option>`).join('') +
-          `</select></div>` +
-          `<div class='field'><label>Цена, ₽</label><input id='f-price' type='number' min='0' step='50' value='${esc(form.price)}'></div>` +
-          `<div class='field wide'><label>Услуга</label>` +
-            `<input id='f-service' list='svc-list' placeholder='Например, стрижка' value='${esc(form.service)}'>` +
-            `<datalist id='svc-list'>` + SERVICES.map(x => `<option value='${esc(x.name)}'></option>`).join('') + `</datalist></div>` +
-          `<div class='field'><label>Имя клиента</label><input id='f-name' value='${esc(form.name)}' placeholder='Необязательно'></div>` +
-          `<div class='field'><label>Телефон</label><input id='f-phone' value='${esc(form.phone)}' placeholder='Необязательно'></div>` +
-          `<div class='field wide'><label>Комментарий</label><input id='f-comment' value='${esc(form.comment)}' placeholder='Необязательно'></div>` +
-        `</div>` +
-        `<button class='btn btn-primary wide-btn' data-act='book'${busySend ? ' disabled' : ''}>Подтвердить запись</button>`;
+      editBlock = `<div class='section-title'>Время приёма</div>` + grid +
+        `<input class='slot-input' id='d-time' placeholder='09:00, 10:00, 11:30' value='${esc(timeDraft)}'>` +
+        `<div class='slot-hint'>Впишите время через запятую (например «10:00, 11:30») и нажмите «Сохранить время». Пустое поле — сделает день выходным.</div>` +
+        `<button class='btn btn-primary' data-act='save-time' style='margin-top:10px;width:100%'>Сохранить время</button>`;
     }
 
     const actions = `<div class='day-actions'>` +
-      (past ? '' : (open
-        ? `<button class='btn btn-ghost' data-act='close-day'>Сделать выходным</button>`
-        : `<button class='btn btn-ghost' data-act='open-day'>Открыть день</button>`)) +
-      (ex ? `<button class='btn btn-ghost' data-act='clear-day'>Снять особые даты</button>` : '') +
+      (past ? '' :
+        (open
+          ? `<button class='btn btn-ghost' data-act='close-day'>Сделать выходным</button>`
+          : `<button class='btn btn-ghost' data-act='open-day'>Открыть с обычным временем</button>`)) +
       `</div>`;
 
     return `<div class='day-head'><h3>${esc(cap(fmtWeekday(ds)))}</h3>${badge}</div>` +
       (past ? `<p class='day-sub'>Этот день уже прошёл — записи можно только посмотреть.</p>` : '') +
-      `<div class='section-title'>Записи дня</div>${rows}${bookBlock}${actions}`;
+      `<div class='section-title'>Записи дня</div>${rows}${editBlock}${actions}`;
   }
 
   /* ── Данные и загрузка ── */
   function applyData(data) {
     bookings = data.bookings || [];
-    if (data.week) week = data.week;
     exceptions = {};
     (data.exceptions || []).forEach(x => { exceptions[x.date] = {on: !!x.on, slots: x.slots || [], note: x.note || ''}; });
     renderCalendar();
@@ -466,40 +416,22 @@ a{color:inherit;text-decoration:none}
   }
 
   /* ── Действия ── */
-  function submitBooking(btn) {
-    if (!token || busySend) return;
-    const time = String(form.time || '').trim();
-    if (!/^\d{2}:\d{2}$/.test(time)) { toast('Выберите время из сетки или укажите его вручную', 'err'); return; }
-    const payload = {
-      action:'adminBook', token: token, date: selFrom, time: time, master: form.master || 'any',
-      name: String(form.name || '').trim(), phone: String(form.phone || '').trim(),
-      service: String(form.service || '').trim(), price: Number(form.price) || 0,
-      comment: String(form.comment || '').trim()
-    };
-    busySend = true;
-    btn.disabled = true;
-    btn.textContent = 'Сохраняем…';
-    apiPost(payload).then(data => {
-      busySend = false;
+  function saveException(from, to, mode, slots) {
+    if (!token) return;
+    apiPost({action:'saveExceptions', token: token, from: from, to: to || from, mode: mode, slots: slots || ''}).then(data => {
       if (!data || !data.ok) {
-        btn.disabled = false;
-        btn.textContent = 'Подтвердить запись';
-        toast('Не записалось: ' + ((data && data.message) || 'сервер отклонил запрос'), 'err');
+        toast('Не сохранилось: ' + ((data && data.message) || 'сервер отклонил запрос'), 'err');
         return;
       }
-      const who = defaultMasterName(data.master);
-      toast('Запись на ' + time + ' подтверждена' + (who ? ' · ' + who : ''), 'ok');
-      form = {time:'', master: form.master, service:'', price:'', name:'', phone:'', comment:''};
-      load().catch(() => {});
-    }).catch(err => {
-      busySend = false;
-      btn.disabled = false;
-      btn.textContent = 'Подтвердить запись';
-      toast('Нет связи с сервером: ' + err.message, 'err');
-    });
+      exceptions = {};
+      (data.exceptions || []).forEach(x => { exceptions[x.date] = {on: !!x.on, slots: x.slots || [], note: x.note || ''}; });
+      if (mode === 'open') timeDraft = slots;
+      if (mode !== 'open') timeDraft = '';
+      toast(mode === 'clear' ? 'Особые даты сняты' : (mode === 'open' ? 'Дни открыты для записи' : 'Отмечено как выходной'), 'ok');
+      renderCalendar();
+      renderDay();
+    }).catch(err => toast('Нет связи с сервером: ' + err.message, 'err'));
   }
-
-  function defaultMasterName(id) { return MASTER_NAMES[id] || ''; }
 
   function setBookingStatus(act, id, btn) {
     if (!token) return;
@@ -519,23 +451,6 @@ a{color:inherit;text-decoration:none}
     });
   }
 
-  function saveException(from, to, mode, slots, note) {
-    if (!token) return;
-    apiPost({action:'saveExceptions', token: token, from: from, to: to || from, mode: mode, slots: slots || '', note: note || ''}).then(data => {
-      if (!data || !data.ok) {
-        toast('Не сохранилось: ' + ((data && data.message) || 'сервер отклонил запрос'), 'err');
-        return;
-      }
-      exceptions = {};
-      (data.exceptions || []).forEach(x => { exceptions[x.date] = {on: !!x.on, slots: x.slots || [], note: x.note || ''}; });
-      if (Number(data.daysAhead) > 0) daysAhead = Number(data.daysAhead);
-      toast(mode === 'clear' ? 'Особые даты сняты' : (mode === 'open' ? 'День открыт' : 'Отмечено как выходной'), 'ok');
-      renderCalendar();
-      renderDay();
-    }).catch(err => toast('Нет связи с сервером: ' + err.message, 'err'));
-  }
-  let daysAhead = 21;
-
   /* ── События ── */
   $('cal-grid').addEventListener('click', e => {
     const b = e.target.closest('[data-day]');
@@ -547,7 +462,7 @@ a{color:inherit;text-decoration:none}
     } else {
       selFrom = ds; selTo = ds;
     }
-    form.time = '';
+    timeDraft = slotsToString(daySlots(selFrom));
     renderCalendar();
     renderDay();
   });
@@ -557,42 +472,34 @@ a{color:inherit;text-decoration:none}
   $('cal-today').addEventListener('click', () => {
     view = firstOfMonth(new Date());
     selFrom = todayIso(); selTo = selFrom;
-    form.time = '';
+    timeDraft = slotsToString(daySlots(selFrom));
     renderCalendar(); renderDay();
   });
 
   $('day-card').addEventListener('click', e => {
-    const t = e.target.closest('[data-time]');
-    if (t && !t.disabled) { form.time = t.dataset.time; renderDay(); return; }
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const act = b.dataset.act;
-    if (act === 'book') return submitBooking(b);
     if (act === 'cancel' || act === 'restore') return setBookingStatus(act, b.dataset.id, b);
+    if (act === 'save-time') {
+      const v = String(timeDraft || '').trim();
+      if (!v) return saveException(selFrom, selFrom, 'closed');
+      return saveException(selFrom, selFrom, 'open', v);
+    }
     if (act === 'close-day') return saveException(selFrom, selFrom, 'closed');
-    if (act === 'open-day') return saveException(selFrom, selFrom, 'open', defaultSlots().join(', '));
-    if (act === 'clear-day') return saveException(selFrom, selFrom, 'clear');
+    if (act === 'open-day') return saveException(selFrom, selFrom, 'open', DEFAULT_SLOTS.join(', '));
+    if (act === 'open-range') {
+      const v = String(rangeTime || '').trim();
+      if (!v) { toast('Впишите время, например 10:00, 11:30', 'err'); return; }
+      return saveException(selFrom, selTo, 'open', v);
+    }
     if (act === 'close-range') return saveException(selFrom, selTo, 'closed');
     if (act === 'clear-range') return saveException(selFrom, selTo, 'clear');
   });
 
   $('day-card').addEventListener('input', e => {
-    const id = e.target.id;
-    if (id === 'f-time') form.time = e.target.value;
-    else if (id === 'f-service') {
-      form.service = e.target.value;
-      const hit = SERVICES.find(x => x.name.toLowerCase() === form.service.trim().toLowerCase());
-      if (hit) { form.price = hit.price; const p = $('f-price'); if (p) p.value = hit.price; }
-    }
-    else if (id === 'f-price') form.price = e.target.value;
-    else if (id === 'f-name') form.name = e.target.value;
-    else if (id === 'f-phone') form.phone = e.target.value;
-    else if (id === 'f-comment') form.comment = e.target.value;
-  });
-
-  $('day-card').addEventListener('change', e => {
-    if (e.target.id === 'f-master') form.master = e.target.value;
-    if (e.target.id === 'f-time') form.time = e.target.value;
+    if (e.target.id === 'd-time') timeDraft = e.target.value;
+    if (e.target.id === 'r-time') rangeTime = e.target.value;
   });
 
   /* ── Вход ── */
@@ -614,7 +521,7 @@ a{color:inherit;text-decoration:none}
     m.textContent = text;
   }
   function doLogout(message) {
-    token = ''; bookings = []; week = null; exceptions = {};
+    token = ''; bookings = []; exceptions = {};
     try { sessionStorage.removeItem('so_admin_pin'); } catch (e) {}
     $('pin').value = '';
     showLogin();
@@ -642,6 +549,7 @@ a{color:inherit;text-decoration:none}
       try { sessionStorage.setItem('so_admin_pin', pin); } catch (err) {}
       selFrom = todayIso(); selTo = selFrom;
       view = firstOfMonth(new Date());
+      timeDraft = slotsToString(daySlots(selFrom));
       showAdmin();
       applyData(data);
     }).catch(err => {
@@ -672,6 +580,7 @@ a{color:inherit;text-decoration:none}
       token = saved;
       selFrom = todayIso(); selTo = selFrom;
       view = firstOfMonth(new Date());
+      timeDraft = slotsToString(daySlots(selFrom));
       showAdmin();
       applyData(data);
     }).catch(() => showLogin());
