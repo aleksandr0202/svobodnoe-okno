@@ -20,20 +20,19 @@
  *       {action:'saveExceptions'|'cancelBooking'|'restoreBooking', token, ...} — владелец
  *       Telegram-обновления (вебхук бота)                           — /start <код> подключает напоминания
  *
- * Таблица ищется так: ID из SETTINGS / Script properties → привязанная таблица
- * (если скрипт создан из таблицы: Расширения → Apps Script) → файл с именем
- * TABLE_NAME в Google Drive.
+ * Таблица в коде не зашита. getSpreadsheet() находит её так:
+ *   1) ID, сохранённый в Script properties (ключ SPREADSHEET_ID или SPREADSHEET_ID:<имя>);
+ *   2) таблица, к которой привязан скрипт (Расширения → Apps Script) — работает и после копирования таблицы;
+ *   3) файл с именем TABLE_NAME на Google Диске (первая найденная Google Таблица).
+ * Найденный ID запоминается в Script properties, дальше таблица открывается сразу по нему.
  *
- * Один раз после вставки: installReminders() (ежедневные напоминания)
- * и installWebhook() (если хотите, чтобы клиент подключал напоминания в Telegram).
+ * Один раз после вставки: saveSpreadsheetId() (если скрипт не привязан к таблице),
+ * installReminders() (ежедневные напоминания) и installWebhook() (напоминания клиентам в Telegram).
  */
 
 /* ═══════════════════ НАСТРОЙКИ ═══════════════════ */
 const SETTINGS = {
-  // ID таблицы — кусок адреса между /d/ и /edit
-  SPREADSHEET_ID: '1SLgzJiWi9_pr_u1U2LoLb_cRO23VFyBv7vjjnKK6suI',
-
-  // Имя файла таблицы в Google Drive — запасной вариант, если ID не сработал
+  // Имя файла таблицы в Google Drive — по нему таблица ищется, если ID ещё не сохранён
   TABLE_NAME: 'Свободное окно',
 
   // Имя листа с записями; создастся сам с шапкой
@@ -806,59 +805,137 @@ function webhookSecret_(createIfMissing) {
 
 /* ═══════════════════ Таблица: как её найти ═══════════════════ */
 
+/* Имя свойства в Script properties, где хранится ID таблицы.
+   Это НЕ сам ID — значение задаётся один раз функцией saveSpreadsheetId(). */
+const SS_ID_PROP = 'SPREADSHEET_ID';
+
+/* Имя свойства для ключа: '' → SPREADSHEET_ID, 'архив' → SPREADSHEET_ID:архив */
+function ssIdPropName_(key) {
+  const k = String(key === null || key === undefined ? '' : key).trim();
+  return k ? SS_ID_PROP + ':' + k : SS_ID_PROP;
+}
+
+/* ID, сохранённый в Script properties ('' — если не сохранён) */
+function getSpreadsheetId(key) {
+  return String(PropertiesService.getScriptProperties().getProperty(ssIdPropName_(key)) || '').trim();
+}
+
+/* Достаёт ID из ссылки на таблицу; проверяет, что строка похожа на ID */
+function extractSpreadsheetId_(v) {
+  const s = String(v === null || v === undefined ? '' : v).trim();
+  const m = s.match(/\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})/);
+  if (m) return m[1];
+  if (/^[A-Za-z0-9_-]{20,}$/.test(s)) return s;
+  return '';
+}
+
 /**
- * Открывает таблицу. Порядок поиска:
- *   1) SPREADSHEET_ID из Script properties / SETTINGS;
- *   2) таблица, к которой привязан скрипт (Расширения → Apps Script) — ID не нужен вовсе;
- *   3) файл TABLE_NAME на Google Drive (берётся первая таблица с таким именем).
- * Если ничего не найдено — понятная ошибка вместо «Illegal spreadsheet id».
+ * Главная функция доступа к таблице. Все листы открываются только через неё:
+ *   const ss = getSpreadsheet();            // основная таблица
+ *   const ss2 = getSpreadsheet('архив');    // вторая таблица проекта — по ключу
+ * Порядок поиска: сохранённый ID → привязанная таблица → файл TABLE_NAME на Диске.
+ * Найденная таблица запоминается в Script properties, дальше открывается сразу по ID.
  */
-function openSs_() {
-  const id = String(prop_('SPREADSHEET_ID') || '').trim();
-  const tried = [];
+function getSpreadsheet(key) {
+  const props = PropertiesService.getScriptProperties();
+  const propName = ssIdPropName_(key);
+  const savedId = String(props.getProperty(propName) || '').trim();
 
-  if (id && id.indexOf('PASTE_') !== 0) {
+  if (savedId) {
     try {
-      return SpreadsheetApp.openById(id);
+      return SpreadsheetApp.openById(savedId);
     } catch (e) {
-      tried.push('ID «' + id + '»: ' + (e && e.message || e));
+      throw new Error('Таблица с сохранённым ID «' + savedId + '» недоступна: ' + ((e && e.message) || e) +
+        '. Проверьте, что таблица существует и у скрипта есть к ней доступ. ' +
+        'Сохранить другой ID: saveSpreadsheetId(\'ID или ссылка\'' + (key ? ', \'' + key + '\'' : '') + ').');
     }
-  } else {
-    tried.push('SPREADSHEET_ID не заполнен');
   }
 
-  /* Привязанный скрипт: getActiveSpreadsheet() работает, если скрипт создан из таблицы */
-  try {
-    const active = SpreadsheetApp.getActiveSpreadsheet();
-    if (active) return active;
-    tried.push('привязанной таблицы нет');
-  } catch (e2) {
-    tried.push('привязанной таблицы нет');
+  /* 1) Привязанная таблица — скрипт создан из таблицы (Расширения → Apps Script).
+        Работает и вручную, и по триггерам, и в веб-приложении; после копирования таблицы
+        скрипт-копия сам найдёт свою таблицу — ID переписывать не нужно. */
+  let active = null;
+  try { active = SpreadsheetApp.getActiveSpreadsheet(); } catch (e2) { active = null; }
+  if (active) {
+    props.setProperty(propName, active.getId());
+    return active;
   }
 
-  /* Запасной вариант — та же таблица по имени файла */
+  /* 2) Запасной вариант — Google Таблица с именем TABLE_NAME на Диске */
   const name = String(prop_('TABLE_NAME') || '').trim();
+  const tried = [];
   if (name) {
     try {
       const files = DriveApp.getFilesByName(name);
       while (files.hasNext()) {
         const f = files.next();
         if (f.getMimeType() === MimeType.GOOGLE_SHEETS) {
-          return SpreadsheetApp.open(f);
+          const ss = SpreadsheetApp.open(f);
+          props.setProperty(propName, ss.getId());
+          return ss;
         }
       }
-      tried.push('файл «' + name + '» в Google Drive не найден');
+      tried.push('файл «' + name + '» на Google Диске не найден');
     } catch (e3) {
-      tried.push('поиск по имени: ' + (e3 && e3.message || e3));
+      tried.push('поиск по имени: ' + ((e3 && e3.message) || e3));
+    }
+  } else {
+    tried.push('TABLE_NAME не задан');
+  }
+
+  throw new Error('Таблица не найдена: ID не сохранён (' + propName + '), скрипт не привязан к таблице. ' +
+    'Запустите один раз saveSpreadsheetId() — она возьмёт таблицу, из которой открыт скрипт, ' +
+    'или найдёт её по имени «' + name + '». Что проверено: ' + tried.join('; ') + '.');
+}
+
+/**
+ * Сохраняет ID таблицы в Script properties — один раз после установки.
+ *   saveSpreadsheetId()                                   — привязанная таблица или поиск по TABLE_NAME
+ *   saveSpreadsheetId('1SLgz…')                           — по ID
+ *   saveSpreadsheetId('https://docs.google.com/spreadsheets/d/…/edit') — по ссылке
+ *   saveSpreadsheetId('…', 'архив')                       — вторая таблица проекта под своим ключом
+ */
+function saveSpreadsheetId(value, key) {
+  const props = PropertiesService.getScriptProperties();
+  const propName = ssIdPropName_(key);
+  const arg = String(value === null || value === undefined ? '' : value).trim();
+  let ss = null;
+
+  if (arg) {
+    const id = extractSpreadsheetId_(arg);
+    if (!id) throw new Error('Не похоже на ID или ссылку на Google Таблицу: «' + arg + '»');
+    ss = SpreadsheetApp.openById(id);
+  } else {
+    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { ss = null; }
+    if (!ss) {
+      const name = String(prop_('TABLE_NAME') || '').trim();
+      if (name) {
+        const files = DriveApp.getFilesByName(name);
+        while (files.hasNext()) {
+          const f = files.next();
+          if (f.getMimeType() === MimeType.GOOGLE_SHEETS) { ss = SpreadsheetApp.open(f); break; }
+        }
+      }
+    }
+    if (!ss) {
+      throw new Error('Не вижу таблицу. Откройте таблицу → Расширения → Apps Script и запустите saveSpreadsheetId() ещё раз, ' +
+        'либо передайте ID или ссылку: saveSpreadsheetId(\'https://docs.google.com/spreadsheets/d/…/edit\').');
     }
   }
 
-  throw new Error('Не удалось открыть таблицу. ' + tried.join('; ') +
-    '. Откройте таблицу → Расширения → Apps Script (скрипт сам найдёт её) или впишите ID из адреса.');
+  props.setProperty(propName, ss.getId());
+  Logger.log('Сохранено: ' + propName + ' = ' + ss.getId() + ' («' + ss.getName() + '»)');
+  return ss.getId();
+}
+
+/* Удаляет сохранённый ID — например, чтобы скрипт заново нашёл привязанную таблицу */
+function clearSpreadsheetId(key) {
+  PropertiesService.getScriptProperties().deleteProperty(ssIdPropName_(key));
+  Logger.log('Сохранённый ID удалён: ' + ssIdPropName_(key));
 }
 
 function exceptionsSheet_() {
-  const ss = openSs_();
+  const ss = getSpreadsheet();
   const name = prop_('EXCEPTIONS_SHEET') || 'Exceptions';
   let sh = ss.getSheetByName(name);
   if (!sh) {
@@ -926,7 +1003,7 @@ function schedFor_(dateStr, exceptions) {
 /* ═══════════════════ Таблица записей ═══════════════════ */
 
 function getBookingsSheet_() {
-  const ss = openSs_();
+  const ss = getSpreadsheet();
   const name = prop_('BOOKINGS_SHEET') || 'Bookings';
   let sh = ss.getSheetByName(name);
   if (!sh) sh = ss.insertSheet(name);
@@ -1079,7 +1156,7 @@ function sendReminders() {
   return sentClient;
 }
 
-/** Один раз запустить в редакторе: включает ежедневную проверку напоминаний (~10:00). */
+/** Один раз запустить в редакторе: включает ежедневную проверку напоминаний (~10:00 и ~18:00). */
 function installReminders() {
   removeReminders();
   ScriptApp.newTrigger('sendReminders').timeBased().everyDays(1).atHour(10).create();
@@ -1129,13 +1206,14 @@ function nowIso_() {
 /* ═══════════════════ Проверка после вставки ═══════════════════ */
 /**
  * Запустите эту функцию один раз в редакторе Apps Script (кнопка Run):
- * покажет, какая таблица найдена, колонки, бота, триггеры и открытые даты.
+ * покажет, какая таблица найдена (и откуда), колонки, бота, триггеры и открытые даты.
  */
 function testSetup() {
-  const ss = openSs_();
+  const ss = getSpreadsheet();
   Logger.log('Таблица найдена: «' + ss.getName() + '»');
   Logger.log('ID таблицы: ' + ss.getId());
-  Logger.log('ID из настроек: ' + prop_('SPREADSHEET_ID'));
+  Logger.log('Сохранённый ID (Script properties, ' + SS_ID_PROP + '): ' +
+    (getSpreadsheetId() || 'не задан — таблица найдена по привязке или по имени'));
 
   const sh = getBookingsSheet_();
   Logger.log('Лист записей: ' + sh.getName() + ', строк: ' + sh.getLastRow());
