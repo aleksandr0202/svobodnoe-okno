@@ -133,7 +133,7 @@ img, svg, video { max-width: 100%; height: auto; }
   .hero-3d .pole { transform: scale(.68); }
   .hero-3d .float-card { transform: scale(.82); padding: 8px 12px; }
   .hero-3d .float-card.f2, .hero-3d .float-card.f3 { display: none; }
-  .hero-3d .float-card.f1 { right: 0; top: 2%; }
+  .hero-3d .float-card.f1 { left: 0; top: 2%; }
 }
 
 /* ── 6. Очень узкие экраны (до 380px) ───────────────────── */
