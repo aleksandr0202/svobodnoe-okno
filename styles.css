@@ -28,17 +28,19 @@ h2{font-size:clamp(28px,4vw,40px);font-weight:800;letter-spacing:-.02em;margin-b
 /* ── Шапка ───────────────────────────── */
 header{position:sticky;top:0;z-index:50;background:rgba(14,16,20,.82);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);transition:box-shadow .3s,background .3s}
 header.scrolled{box-shadow:0 8px 30px rgba(0,0,0,.35);background:rgba(14,16,20,.92)}
-.nav{display:flex;align-items:center;justify-content:space-between;height:72px}
-.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:-.02em;perspective:400px}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:18px;height:72px}
+.wrap.nav{max-width:1240px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:-.02em;perspective:400px;flex:0 0 auto}
 .logo .pole{width:12px;height:26px;border-radius:6px;background:repeating-linear-gradient(-45deg,#e63946 0 6px,#f1f1f1 6px 12px);box-shadow:0 0 0 1px rgba(255,255,255,.15),0 0 14px rgba(255,176,46,.25);animation:poleLogo 6s linear infinite}
 @keyframes poleLogo{from{background-position:0 0}to{background-position:0 24px}}
-.menu{display:flex;gap:22px;font-size:15px;color:var(--muted);font-weight:600}
+.menu{display:flex;gap:18px;font-size:14.5px;color:var(--muted);font-weight:600;flex:1 1 auto;justify-content:center;min-width:0}
 .menu a,.logo,.nav-cta .btn{white-space:nowrap}
 .menu a{position:relative;transition:color .2s}
 .menu a::after{content:"";position:absolute;left:0;right:100%;bottom:-4px;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:right .25s}
 .menu a:hover{color:var(--text)}
 .menu a:hover::after{right:0}
-.nav-cta{display:flex;align-items:center;gap:12px}
+.nav-cta{display:flex;align-items:center;gap:12px;flex:0 0 auto}
+.nav-cta .btn{padding:10px 18px;font-size:14.5px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 22px;border-radius:12px;font-weight:700;font-size:15px;border:none;cursor:pointer;font-family:inherit;transition:transform .15s,box-shadow .15s,opacity .2s;transform-style:preserve-3d}
 .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#1a1206;box-shadow:0 6px 0 #a8631a,0 14px 26px rgba(255,176,46,.28),inset 0 1px 0 rgba(255,255,255,.35)}
 .btn-primary:hover{transform:translateY(-2px);box-shadow:0 8px 0 #a8631a,0 18px 32px rgba(255,176,46,.36)}
@@ -66,7 +68,9 @@ header.scrolled{box-shadow:0 8px 30px rgba(0,0,0,.35);background:rgba(14,16,20,.
 .stat span{color:var(--muted);font-size:13px}
 
 /* ── 3D-сцена в hero ─────────────────── */
-.hero-3d{position:absolute;right:-50px;top:30px;width:520px;height:520px;pointer-events:none;z-index:1;perspective:1200px;opacity:.92}
+/* Сцена привязана к правому краю центральной колонки (1120px), а не к краю окна:
+   на широких экранах она не отрывается от контента и не вылезает за экран. */
+.hero-3d{position:absolute;right:max(0px,calc((100% - 1120px) / 2));top:30px;width:min(470px,42vw);height:min(470px,42vw);pointer-events:none;z-index:1;perspective:1200px;opacity:.92}
 .scene{position:absolute;inset:0;transform-style:preserve-3d;transform:translateY(var(--par,0px)) rotateX(8deg);transition:transform .15s linear}
 .glow{position:absolute;left:50%;top:50%;width:420px;height:420px;margin:-210px 0 0 -210px;border-radius:50%;filter:blur(50px);opacity:.55}
 .glow.g1{background:radial-gradient(circle,rgba(255,176,46,.35),transparent 60%);animation:glowPulse 7s ease-in-out infinite}
@@ -89,8 +93,8 @@ header.scrolled{box-shadow:0 8px 30px rgba(0,0,0,.35);background:rgba(14,16,20,.
 .float-card b{font-size:17px;font-weight:800;color:var(--accent)}
 .float-card span{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .float-card.f1{right:2%;top:14%;animation-delay:0s}
-.float-card.f2{right:6%;top:50%;animation-delay:-2s}
-.float-card.f3{left:4%;top:78%;animation-delay:-4s}
+.float-card.f2{right:4%;top:50%;animation-delay:-2s}
+.float-card.f3{left:0;top:78%;animation-delay:-4s}
 @keyframes floaty{0%,100%{transform:translate3d(0,0,60px) rotateX(4deg) rotateY(-6deg)}50%{transform:translate3d(0,-14px,60px) rotateX(-2deg) rotateY(4deg)}}
 
 /* ── Карточки / сетки ────────────────── */
@@ -246,8 +250,25 @@ table.adm .empty{text-align:center;color:var(--muted);padding:26px}
 .loading{color:var(--muted);font-size:14.5px;padding:20px 0}
 
 /* ── Адаптив ─────────────────────────── */
-@media(max-width:1100px){
-  .hero-3d{right:-140px;opacity:.6}
+/* Шапка: телефон прячем, когда места мало (меню + кнопка важнее) */
+@media(max-width:1400px){
+  .nav-cta .btn-ghost{display:none}
+}
+/* Планшеты и узкие ноутбуки: бургер-меню, 3D-сцена уходит под текст */
+@media(max-width:1120px){
+  .burger{display:block}
+  .menu{display:none;position:absolute;top:72px;left:0;right:0;background:var(--bg);border-bottom:1px solid var(--line);flex-direction:column;padding:20px;gap:16px}
+  .menu.open{display:flex}
+  .nav-cta .btn-primary{display:none}
+  .hero{display:flex;flex-direction:column}
+  .hero > .wrap{order:1}
+  .hero-3d{position:relative;order:2;right:auto;top:auto;left:auto;width:min(420px,80vw);height:min(420px,80vw);margin:18px auto 0;opacity:.95}
+  .ring{width:340px;height:340px;margin:-170px 0 0 -170px}
+  .ring.r2{width:260px;height:260px;margin:-130px 0 0 -130px}
+  .glow{width:360px;height:360px;margin:-180px 0 0 -180px}
+  .float-card.f1{right:0;top:10%}
+  .float-card.f2{right:0;top:48%}
+  .float-card.f3{left:0;top:78%}
 }
 @media(max-width:900px){
   .grid-3,.grid-4{grid-template-columns:repeat(2,1fr)}
@@ -256,13 +277,9 @@ table.adm .empty{text-align:center;color:var(--muted);padding:26px}
   .opts.masters{grid-template-columns:repeat(2,1fr)}
   .slots{grid-template-columns:repeat(4,1fr)}
   .bk-form{grid-template-columns:1fr}
-  .menu{display:none;position:absolute;top:72px;left:0;right:0;background:var(--bg);border-bottom:1px solid var(--line);flex-direction:column;padding:20px;gap:16px}
-  .menu.open{display:flex}
-  .burger{display:block}
+  .menu{top:64px}
+  .nav{height:64px}
   .nav-cta .btn{display:none}
-  .hero-3d{width:420px;height:420px;right:-190px;opacity:.45}
-  .ring{width:300px;height:300px;margin:-150px 0 0 -150px}
-  .ring.r2{width:230px;height:230px;margin:-115px 0 0 -115px}
 }
 @media(max-width:560px){
   section{padding:60px 0}
