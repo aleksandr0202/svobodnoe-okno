@@ -16,9 +16,8 @@
 ## 1. Google Таблица
 
 1. Создайте таблицу Google Sheets.
-2. Скопируйте ID из адреса — между `/d/` и `/edit`:
-   `https://docs.google.com/spreadsheets/d/1a2b3c4d5e6f7g8h9i0/edit` → `1a2b3c4d5e6f7g8h9i0`
-3. Листы создавать не нужно: скрипт сам добавит `Bookings` и `Exceptions`.
+2. Листы создавать не нужно: скрипт сам добавит `Bookings` и `Exceptions`.
+3. **ID таблицы в коде не хранится.** Скрипт находит таблицу сам — по привязке (если открыть его из таблицы: Расширения → Apps Script) или по имени файла `TABLE_NAME` («Свободное окно») на Диске. Найденный ID один раз сохраняется в Script properties и дальше используется без вашего участия.
 
 Колонки `Bookings` (создаются сами): `id`, `created`, `date`, `time`, `name`, `contact`, `telegram`, `tgchat`, `comment`, `status`, `reminded`.
 Если лист уже был без новых колонок (`telegram`, `tgchat`) — скрипт допишет их в шапку сам, старые данные не тронет. Колонка `email`, если осталась от прежней версии, просто не используется.
@@ -27,12 +26,11 @@
 
 ## 2. Apps Script
 
-1. В таблице: **Расширения → Apps Script**.
+1. В таблице: **Расширения → Apps Script**. (Если скрипт уже есть — откройте его.)
 2. Замените содержимое `Code.gs` кодом из `google-apps-script/Code.gs` этого репозитория.
 3. В блоке `SETTINGS` вверху впишите:
 
 ```js
-SPREADSHEET_ID: 'ваш_ID_таблицы',
 ADMIN_TOKEN:    'ваш_PIN',              // вход в админку
 SITE_URL:       'https://aleksandr0202.github.io/svobodnoe-okno/',
 TELEGRAM_BOT_TOKEN: 'PASTE_BOT_TOKEN',  // токен бота от @BotFather
@@ -41,8 +39,15 @@ TELEGRAM_CHAT_ID:   'PASTE_CHAT_ID'     // ваш chat_id — сюда прих�
 
 Те же значения можно положить в **Project Settings → Script properties** — они приоритетнее констант, и код трогать не придётся.
 
+**ID таблицы вписывать никуда не нужно.** Если скрипт создан из таблицы (Расширения → Apps Script) — он найдёт её сам. Если скрипт независимый — один раз запустите:
+
+- **Run → `saveSpreadsheetId`** — возьмёт привязанную таблицу или найдёт файл «Свободное окно» на Диске и запомнит ID в Script properties.
+- Либо **Run → `saveSpreadsheetId`** с аргументом: `saveSpreadsheetId('https://docs.google.com/spreadsheets/d/…/edit')`.
+- Проверить, что запомнилось: Script properties → `SPREADSHEET_ID`. Убрать: `clearSpreadsheetId()`.
+- Несколько таблиц: `saveSpreadsheetId('…', 'архив')` — сохранит под ключом `SPREADSHEET_ID:архив`, читать через `getSpreadsheet('архив')`.
+
 4. **Ctrl+S**.
-5. **Run → `testSetup`** → посмотрите Execution log: «Таблица доступна…», «Telegram: токен задан, chat владельца задан, бот @…», «Триггер напоминаний…».
+5. **Run → `testSetup`** → посмотрите Execution log: «Таблица найдена…», «ID таблицы…», «Сохранённый ID…», «Telegram: токен задан, chat владельца задан, бот @…», «Триггер напоминаний…».
 
 ## 3. Telegram-бот (нужен и для уведомлений владельцу, и для напоминаний клиентам)
 
@@ -105,11 +110,16 @@ TELEGRAM_CHAT_ID:   'PASTE_CHAT_ID'     // ваш chat_id — сюда прих�
 
 | Параметр | Смысл |
 |---|---|
+| `TABLE_NAME` | имя файла таблицы на Диске — по нему скрипт ищет таблицу, если ID ещё не сохранён |
 | `DAYS_AHEAD` | на сколько дней вперёд показывать даты (1–366); если владелец открыл дату дальше, горизонт растянется |
 | `PIN_MAX_FAILS`, `PIN_BLOCK_MINUTES` | после N неверных PIN вход блокируется на M минут (сброс — `resetAdminBlock`) |
 | `TIMEZONE` | пояс дат и времени (`Europe/Moscow`) |
 | `SITE_URL` | адрес сайта (подставляется в сообщения клиенту) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | бот и чат владельца |
+
+## Где хранится ID таблицы
+
+В Script properties под ключом `SPREADSHEET_ID` (для дополнительных таблиц — `SPREADSHEET_ID:<ключ>`). Его заполняет `saveSpreadsheetId()` — автоматически при первом обращении к таблице или вручную. В коде ID нет, поэтому при копировании таблицы или скрипта ничего переписывать не нужно.
 
 ## Приватность
 
@@ -121,6 +131,8 @@ TELEGRAM_CHAT_ID:   'PASTE_CHAT_ID'     // ваш chat_id — сюда прих�
 
 | Симптом | Что проверить |
 |---|---|
+| «Таблица не найдена: ID не сохранён» | Run → `saveSpreadsheetId` (или откройте скрипт из таблицы: Расширения → Apps Script) |
+| «Таблица с сохранённым ID … недоступна» | ID устарел/таблица удалена: `saveSpreadsheetId('новый ID или ссылка')`; посмотреть текущий — Script properties → `SPREADSHEET_ID` |
 | в админке «Неверный PIN» | `ADMIN_TOKEN` и что деплой обновлён до **New version** |
 | на сайте «Пока нет открытых дней» | открыты ли дни в админке |
 | владельцу не приходят уведомления в Telegram | заданы ли `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID`; написали ли вы боту `/start`; обновлён ли деплой |
