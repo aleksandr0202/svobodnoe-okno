@@ -145,8 +145,19 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  const todayIso = () => iso(new Date());
-  const nowHm = () => String(new Date().getHours()).padStart(2, '0') + ':' + String(new Date().getMinutes()).padStart(2, '0');
+
+  /* Сервер считает даты по своему поясу (TIMEZONE, Europe/Moscow), а телефон может быть в другом.
+     Поэтому «сегодня» и «сейчас» берём с сервера (data.time), а не из new Date() устройства. */
+  let serverSkew = null;
+  function syncServerTime(t) {
+    const m = String(t || '').match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
+    if (!m) return;
+    const asLocal = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+    serverSkew = asLocal.getTime() - Date.now();
+  }
+  const serverNow = () => new Date(Date.now() + (serverSkew || 0));
+  const todayIso = () => iso(serverNow());
+  const nowHm = () => String(serverNow().getHours()).padStart(2, '0') + ':' + String(serverNow().getMinutes()).padStart(2, '0');
 
   let current = null;          // {id, date, time, name, status, telegram, tgConnected}
   let openDays = {};           // {iso: [time, ...]}
@@ -169,12 +180,12 @@
     const url = GAS + (GAS.indexOf('?') === -1 ? '?' : '&') + q;
     return fetch(url, { method: 'GET', cache: 'no-store', redirect: 'follow' })
       .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
-      .then(t => JSON.parse(t))
+      .then(t => { const d = JSON.parse(t); syncServerTime(d && d.time); return d; })
       .catch(() => new Promise((resolve, reject) => {
         const name = '__mvCb_' + Math.random().toString(36).slice(2);
         const timer = setTimeout(() => { cleanup(); reject(new Error('Сервер не ответил')); }, 15000);
         function cleanup() { clearTimeout(timer); try { delete window[name]; } catch (e) {} const s = document.getElementById(name + '_s'); if (s) s.remove(); }
-        window[name] = data => { cleanup(); resolve(data); };
+        window[name] = data => { syncServerTime(data && data.time); cleanup(); resolve(data); };
         const s = document.createElement('script');
         s.id = name + '_s'; s.src = url + '&callback=' + name;
         s.onerror = () => { cleanup(); reject(new Error('нет связи')); };
@@ -187,7 +198,7 @@
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(payload),
       redirect: 'follow'
-    }).then(r => r.text()).then(t => JSON.parse(t));
+    }).then(r => r.text()).then(t => { const d = JSON.parse(t); syncServerTime(d && d.time); return d; });
   }
 
   function fmtLong(isoStr) {
@@ -341,7 +352,7 @@
       $('mv-slots').innerHTML = '';
       return;
     }
-    const today = todayIso(), tomorrow = iso(new Date(Date.now() + 864e5));
+    const today = todayIso(), tomorrow = iso(new Date(serverNow().getTime() + 864e5));
     $('mv-dates').innerHTML = list.map(ds => {
       const d = new Date(ds + 'T00:00:00');
       const label = ds === today ? 'Сегодня' : (ds === tomorrow ? 'Завтра' : d.toLocaleDateString('ru-RU', { weekday: 'short' }));
