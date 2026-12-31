@@ -294,7 +294,21 @@ a{color:inherit;text-decoration:none}
   const pad2 = n => String(n).padStart(2, '0');
   const isoOf = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
   function parseIso(s) { const p = String(s || '').split('-'); return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])); }
-  const todayIso = () => isoOf(new Date());
+
+  /* Дата и время сервера. Раньше здесь было new Date() — часы телефона
+     расходились с датами таблицы (они в TIMEZONE сервера), и «сегодня»,
+     пометка «прошёл» и периоды аналитики съезжали на границе суток.
+     Теперь разница часов считается один раз из data.time при загрузке. */
+  let serverSkew = null;
+  function syncServerTime(t) {
+    const m = String(t || '').match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
+    if (!m) return;
+    const asLocal = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+    serverSkew = asLocal.getTime() - Date.now();
+  }
+  const serverNow = () => new Date(Date.now() + (serverSkew || 0));
+  const todayIso = () => isoOf(serverNow());
+
   function firstOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
   function fmtDate(iso) { return parseIso(iso).toLocaleDateString('ru-RU', {day:'numeric', month:'long', year:'numeric'}); }
   function fmtWeekday(iso) { return parseIso(iso).toLocaleDateString('ru-RU', {weekday:'long', day:'numeric', month:'long'}); }
@@ -304,7 +318,7 @@ a{color:inherit;text-decoration:none}
   let token = '';
   let bookings = [];
   let exceptions = {};          // {"2026-01-05": {on:true, slots:['09:00'], note:''}}
-  let view = firstOfMonth(new Date());
+  let view = firstOfMonth(serverNow());
   let selFrom = '';
   let selTo = '';
   let timeDraft = '';           // поле времени в панели дня
@@ -490,6 +504,7 @@ a{color:inherit;text-decoration:none}
 
   /* ── Данные и загрузка ── */
   function applyData(data) {
+    syncServerTime(data.time);
     bookings = data.bookings || [];
     exceptions = {};
     (data.exceptions || []).forEach(x => { exceptions[x.date] = {on: !!x.on, slots: x.slots || [], note: x.note || ''}; });
@@ -556,9 +571,9 @@ a{color:inherit;text-decoration:none}
 
   /* ══════════════ Аналитика (считается на клиенте) ══════════════ */
 
-  /* Границы периода по дате визита (booking.date) */
+  /* Границы периода по дате визита (booking.date), «сегодня» — по часам сервера */
   function anRange(period) {
-    const now = new Date();
+    const now = serverNow();
     const t = isoOf(now);
     if (period === '7') return { from: isoOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6)), to: t };
     if (period === '30') return { from: isoOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29)), to: t };
@@ -760,7 +775,7 @@ a{color:inherit;text-decoration:none}
   $('cal-prev').addEventListener('click', () => { view = new Date(view.getFullYear(), view.getMonth() - 1, 1); renderCalendar(); });
   $('cal-next').addEventListener('click', () => { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); renderCalendar(); });
   $('cal-today').addEventListener('click', () => {
-    view = firstOfMonth(new Date());
+    view = firstOfMonth(serverNow());
     selFrom = todayIso(); selTo = selFrom;
     timeTouched = false;
     timeDraft = slotsToString(daySlots(selFrom));
@@ -839,7 +854,7 @@ a{color:inherit;text-decoration:none}
       token = pin;
       try { sessionStorage.setItem('so_admin_pin', pin); } catch (err) {}
       selFrom = todayIso(); selTo = selFrom;
-      view = firstOfMonth(new Date());
+      view = firstOfMonth(serverNow());
       timeTouched = false;
       showAdmin();
       applyData(data);
@@ -870,7 +885,7 @@ a{color:inherit;text-decoration:none}
       }
       token = saved;
       selFrom = todayIso(); selTo = selFrom;
-      view = firstOfMonth(new Date());
+      view = firstOfMonth(serverNow());
       timeTouched = false;
       showAdmin();
       applyData(data);
