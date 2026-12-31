@@ -574,7 +574,7 @@ function saveExceptionsRequest_(data) {
 
     return out_({
       ok: true, changed: changed,
-      exceptions: publicExceptions_(map, todayStr_(), true),
+      exceptions: publicExceptions_(map, '', true),
       daysAhead: horizonDays_(map),
       time: nowIso_()
     });
