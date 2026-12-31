@@ -50,6 +50,13 @@ a{color:inherit;text-decoration:none}
 .screen-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
 .screen-top h1{font-size:clamp(24px,3vw,32px);font-weight:800;letter-spacing:-.03em}
 .sync{color:var(--muted);font-size:13px}
+
+/* вкладки Календарь / Аналитика */
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.tab{padding:10px 18px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-weight:700;font-size:14px;cursor:pointer;transition:.15s}
+.tab:hover{border-color:#3b475f;color:var(--text)}
+.tab.active{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#1a1206;border-color:transparent;box-shadow:0 8px 24px rgba(255,176,46,.22)}
+
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:20px;align-items:start}
 .cal-card,.day-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.28)}
 .day-card{position:sticky;top:84px}
@@ -114,6 +121,39 @@ a{color:inherit;text-decoration:none}
 .day-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px dashed var(--line)}
 .day-actions .btn{padding:8px 12px;font-size:13px}
 
+/* ── Аналитика ── */
+.an-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.an-periods{display:flex;gap:8px;flex-wrap:wrap}
+.pchip{padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:var(--panel2);color:var(--muted);font-weight:700;font-size:13px;cursor:pointer;transition:.15s}
+.pchip:hover{border-color:#3b475f;color:var(--text)}
+.pchip.active{border-color:var(--accent);color:var(--accent);background:rgba(255,176,46,.1)}
+
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.kpi .lv{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.kpi .vv{font-size:26px;font-weight:800;letter-spacing:-.03em;margin-top:4px}
+.kpi .ss{font-size:12.5px;color:var(--muted);margin-top:4px}
+.kpi.warn{border-color:rgba(255,107,107,.4);background:rgba(255,107,107,.07)}
+.kpi.warn .vv{color:var(--err)}
+
+.an-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.an-card{padding:18px}
+.an-card .section-title{margin-top:0}
+
+.bars{display:flex;flex-direction:column;gap:9px}
+.bar{display:grid;grid-template-columns:62px minmax(0,1fr) 44px;align-items:center;gap:10px;font-size:13px}
+.bar .lb{color:var(--muted);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .tr{display:block;height:10px;border-radius:99px;background:var(--panel2);overflow:hidden}
+.bar .fl{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent2));min-width:2px}
+.bar .nb{text-align:right;font-weight:800}
+.bar.zero .fl{background:var(--panel3)}
+
+.cancel-item{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.cancel-item:last-child{border-bottom:none}
+.cancel-item .cd{font-weight:800;color:var(--accent);min-width:92px}
+.cancel-item .ci{flex:1;min-width:0}
+.cancel-item .ci span{display:block;color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+
 .msg{display:none;margin-top:12px;padding:10px 12px;border-radius:11px;font-size:13px;line-height:1.45}
 .msg.show{display:block}
 .msg.err{background:rgba(255,107,107,.12);border:1px solid rgba(255,107,107,.4);color:#ffb3b3}
@@ -127,6 +167,8 @@ a{color:inherit;text-decoration:none}
 @media(max-width:1020px){
   .layout{grid-template-columns:1fr}
   .day-card{position:static}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .an-grid{grid-template-columns:1fr}
 }
 @media(max-width:620px){
   .page{padding:18px 14px 50px}
@@ -136,6 +178,9 @@ a{color:inherit;text-decoration:none}
   .note,.chips,.more{display:none}
   .cal-card,.day-card{padding:14px;border-radius:18px}
   .logo .tag{display:none}
+  .kpis{grid-template-columns:1fr}
+  .kpi{padding:14px 16px;border-radius:16px}
+  .kpi .vv{font-size:22px}
 }
 </style>
 </head>
@@ -171,7 +216,12 @@ a{color:inherit;text-decoration:none}
       <span class='sync' id='sync-state'></span>
     </div>
 
-    <div class='layout'>
+    <div class='tabs' role='tablist'>
+      <button type='button' class='tab active' id='tab-cal' data-tab='cal'>Календарь</button>
+      <button type='button' class='tab' id='tab-an' data-tab='an'>Аналитика</button>
+    </div>
+
+    <div class='layout' id='calendar-view'>
       <div class='cal-card'>
         <div class='cal-top'>
           <button class='icon-btn' id='cal-prev' aria-label='Предыдущий месяц'>‹</button>
@@ -191,6 +241,42 @@ a{color:inherit;text-decoration:none}
         <div class='empty'>Выберите день в календаре</div>
       </aside>
     </div>
+
+    <section id='analytics-view' hidden>
+      <div class='an-head'>
+        <div class='an-periods' id='an-periods'>
+          <button type='button' class='pchip' data-period='7'>7 дней</button>
+          <button type='button' class='pchip active' data-period='30'>30 дней</button>
+          <button type='button' class='pchip' data-period='month'>Этот месяц</button>
+          <button type='button' class='pchip' data-period='future'>Будущие</button>
+          <button type='button' class='pchip' data-period='all'>Всё время</button>
+        </div>
+        <span class='sync' id='an-range'></span>
+      </div>
+
+      <div class='kpis' id='an-kpis'></div>
+
+      <div class='an-grid'>
+        <div class='cal-card an-card'>
+          <div class='section-title'>Записи по дням недели</div>
+          <div id='an-dow'></div>
+        </div>
+        <div class='cal-card an-card'>
+          <div class='section-title'>Популярное время</div>
+          <div id='an-slots'></div>
+        </div>
+      </div>
+
+      <div class='cal-card an-card' style='margin-bottom:16px'>
+        <div class='section-title'>Горизонт бронирования</div>
+        <div id='an-horizon'></div>
+      </div>
+
+      <div class='cal-card an-card'>
+        <div class='section-title'>Последние отмены</div>
+        <div id='an-cancels'></div>
+      </div>
+    </section>
   </section>
 </main>
 
@@ -224,6 +310,8 @@ a{color:inherit;text-decoration:none}
   let timeDraft = '';           // поле времени в панели дня
   let timeTouched = false;      // владелец сам ввёл время — не перезаписывать при обновлении данных
   let rangeTime = '';           // поле времени в панели периода
+  let activeTab = 'cal';        // 'cal' | 'an'
+  let anPeriod = '30';          // 7 | 30 | month | future | all
 
   const DEFAULT_SLOTS = ['09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00'];
 
@@ -394,6 +482,12 @@ a{color:inherit;text-decoration:none}
       `<div class='section-title'>Записи дня</div>${rows}${editBlock}${actions}`;
   }
 
+  /* ── Серверное время синхронизации (HH:mm:ss из data.time) ── */
+  function serverHms(t) {
+    const m = String(t || '').match(/^\d{4}-\d{2}-\d{2}[T ](\d{2}:\d{2}:\d{2})/);
+    return m ? m[1] : '';
+  }
+
   /* ── Данные и загрузка ── */
   function applyData(data) {
     bookings = data.bookings || [];
@@ -404,7 +498,10 @@ a{color:inherit;text-decoration:none}
     if (selFrom && selFrom === selTo && !timeTouched) timeDraft = slotsToString(daySlots(selFrom));
     renderCalendar();
     renderDay();
-    $('sync-state').textContent = 'Обновлено в ' + new Date().toLocaleTimeString('ru-RU');
+    renderAnalytics();
+    /* время синхронизации — серверное, чтобы не расходилось между устройствами */
+    const hms = serverHms(data.time);
+    $('sync-state').textContent = 'Обновлено в ' + (hms || new Date().toLocaleTimeString('ru-RU'));
   }
 
   function load() {
@@ -435,6 +532,7 @@ a{color:inherit;text-decoration:none}
       toast(mode === 'clear' ? 'Особые даты сняты' : (mode === 'open' ? 'Дни открыты для записи' : 'Отмечено как выходной'), 'ok');
       renderCalendar();
       renderDay();
+      renderAnalytics();
     }).catch(err => toast('Нет связи с сервером: ' + err.message, 'err'));
   }
 
@@ -455,6 +553,192 @@ a{color:inherit;text-decoration:none}
       toast('Нет связи с сервером: ' + err.message, 'err');
     });
   }
+
+  /* ══════════════ Аналитика (считается на клиенте) ══════════════ */
+
+  /* Границы периода по дате визита (booking.date) */
+  function anRange(period) {
+    const now = new Date();
+    const t = isoOf(now);
+    if (period === '7') return { from: isoOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6)), to: t };
+    if (period === '30') return { from: isoOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29)), to: t };
+    if (period === 'month') return { from: isoOf(new Date(now.getFullYear(), now.getMonth(), 1)), to: isoOf(new Date(now.getFullYear(), now.getMonth() + 1, 0)) };
+    if (period === 'future') return { from: t, to: '9999-12-31' };
+    return { from: '', to: '' };            // всё время
+  }
+  function inRange(d, r) {
+    if (!d) return false;
+    if (r.from && d < r.from) return false;
+    if (r.to && d > r.to) return false;
+    return true;
+  }
+  function phoneKey(s) {
+    const d = String(s || '').replace(/\D/g, '');
+    if (d.length >= 10) return d.slice(-10);
+    return String(s || '').trim().toLowerCase();
+  }
+  const DOW_NAMES = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+  function dowIndex(iso) { const d = parseIso(iso); return (d.getDay() + 6) % 7; }   // 0 = Пн
+
+  function barsHtml(items, fmtLabel) {
+    const max = items.reduce((m, x) => Math.max(m, x.value), 0);
+    if (!items.length) return `<p class='empty'>Пока нет данных</p>`;
+    return `<div class='bars'>` + items.map(function (x) {
+      const w = max > 0 ? Math.round(x.value / max * 100) : 0;
+      return `<div class='bar${x.value ? '' : ' zero'}'>` +
+        `<span class='lb' title='${esc(x.label)}'>${esc(fmtLabel ? fmtLabel(x.label) : x.label)}</span>` +
+        `<span class='tr'><span class='fl' style='width:${w}%'></span></span>` +
+        `<span class='nb'>${x.value}</span></div>`;
+    }).join('') + `</div>`;
+  }
+
+  function kpiHtml(label, value, sub, warn) {
+    return `<div class='kpi${warn ? ' warn' : ''}'>` +
+      `<div class='lv'>${esc(label)}</div>` +
+      `<div class='vv'>${esc(String(value))}</div>` +
+      (sub ? `<div class='ss'>${esc(sub)}</div>` : '') +
+      `</div>`;
+  }
+
+  function renderAnalytics() {
+    if (!$('analytics-view')) return;
+    const r = anRange(anPeriod);
+    const today = todayIso();
+
+    /* подпись периода */
+    let rangeText = 'Всё время';
+    if (r.from && r.from !== today) rangeText = fmtDate(r.from) + ' — ' + fmtDate(r.to);
+    else if (anPeriod === 'future') rangeText = 'С сегодня';
+    else if (anPeriod === 'month') rangeText = 'Текущий месяц';
+    $('an-range').textContent = rangeText;
+
+    const all = bookings || [];
+    const inP = all.filter(b => inRange(b.date, r));
+    const active = inP.filter(b => b.status !== 'cancelled');
+    const cancelled = inP.filter(b => b.status === 'cancelled');
+
+    /* загрузка окон: открытые слоты из exceptions за те же даты */
+    let openSlots = 0;
+    Object.keys(exceptions).forEach(function (d) {
+      if (!inRange(d, r)) return;
+      const ex = exceptions[d];
+      if (ex && ex.on && ex.slots) openSlots += ex.slots.length;
+    });
+    const loadPct = openSlots > 0 ? Math.round(active.length / openSlots * 100) : null;
+
+    /* активные записи в дни, когда приём не открыт */
+    const offSchedule = active.filter(b => !isOpen(b.date)).length;
+
+    /* отмены: % от всех записей периода */
+    const cancelPct = inP.length ? Math.round(cancelled.length / inP.length * 100) : 0;
+
+    /* клиенты по телефону */
+    const phonesPeriod = {};
+    active.forEach(function (b) {
+      const k = phoneKey(b.contact);
+      if (k) phonesPeriod[k] = true;
+    });
+    /* сколько активных записей за всё время у каждого телефона */
+    const phoneAll = {};
+    all.forEach(function (b) {
+      if (b.status === 'cancelled') return;
+      const k = phoneKey(b.contact);
+      if (!k) return;
+      phoneAll[k] = (phoneAll[k] || 0) + 1;
+    });
+    const uniq = Object.keys(phonesPeriod);
+    let repeat = 0;
+    uniq.forEach(function (k) { if ((phoneAll[k] || 0) >= 2) repeat++; });
+    const fresh = uniq.length - repeat;
+
+    /* Telegram */
+    const withChat = active.filter(b => b.tgchat).length;
+    const withNick = active.filter(b => b.telegram).length;
+
+    /* записи впереди — по всем активным, дата >= сегодня */
+    const ahead = all.filter(b => b.status !== 'cancelled' && b.date && b.date >= today).length;
+
+    /* ── KPI ── */
+    let k = '';
+    k += kpiHtml('Всего записей', inP.length, 'активных ' + active.length + ' · отменённых ' + cancelled.length);
+    k += kpiHtml('Загрузка окон', loadPct === null ? '—' : loadPct + '%',
+      openSlots > 0 ? (active.length + ' из ' + openSlots + ' открытых окошек') : 'открытых окошек нет');
+    k += kpiHtml('Отмены', cancelled.length, cancelPct + '% от всех записей периода');
+    k += kpiHtml('Клиенты', uniq.length, 'повторных ' + repeat + ' · новых ' + fresh);
+    k += kpiHtml('Telegram', withChat, 'напоминания подключены · ник указан у ' + withNick);
+    k += kpiHtml('Записей впереди', ahead, 'активные с сегодня и дальше');
+    if (offSchedule > 0) {
+      k += kpiHtml('Вне расписания', offSchedule, 'активные записи в дни, когда приём не открыт', true);
+    }
+    $('an-kpis').innerHTML = k;
+
+    /* ── по дням недели ── */
+    const dow = DOW_NAMES.map(() => 0);
+    active.forEach(function (b) { if (b.date) dow[dowIndex(b.date)]++; });
+    $('an-dow').innerHTML = barsHtml(DOW_NAMES.map((n, i) => ({label: n, value: dow[i]})));
+
+    /* ── топ-10 слотов времени ── */
+    const slotMap = {};
+    active.forEach(function (b) { if (b.time) slotMap[b.time] = (slotMap[b.time] || 0) + 1; });
+    const slotArr = Object.keys(slotMap).map(t => ({label: t, value: slotMap[t]}))
+      .sort((a, b) => b.value - a.value || (a.label < b.label ? -1 : 1)).slice(0, 10);
+    $('an-slots').innerHTML = slotArr.length ? barsHtml(slotArr) : `<p class='empty'>Пока нет данных</p>`;
+
+    /* ── горизонт бронирования: дата визита − дата создания ── */
+    const hz = {'В день': 0, 'За 1 день': 0, '2–3 дня': 0, '4–7 дней': 0, '8+ дней': 0};
+    active.forEach(function (b) {
+      const c = String(b.created || '').slice(0, 10);
+      if (!c || !b.date) return;
+      const days = Math.round((parseIso(b.date) - parseIso(c)) / 86400000);
+      if (!isFinite(days)) return;
+      if (days <= 0) hz['В день']++;
+      else if (days === 1) hz['За 1 день']++;
+      else if (days <= 3) hz['2–3 дня']++;
+      else if (days <= 7) hz['4–7 дней']++;
+      else hz['8+ дней']++;
+    });
+    $('an-horizon').innerHTML = barsHtml(Object.keys(hz).map(x => ({label: x, value: hz[x]})));
+
+    /* ── последние 10 отмен периода ── */
+    const canc = cancelled.slice().sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      if (a.time !== b.time) return a.time < b.time ? 1 : -1;
+      return 0;
+    }).slice(0, 10);
+    $('an-cancels').innerHTML = canc.length
+      ? canc.map(function (b) {
+          return `<div class='cancel-item'>` +
+            `<div class='cd'>${esc(b.date ? parseIso(b.date).toLocaleDateString('ru-RU', {day:'numeric', month:'short'}) : '—')} ${esc(b.time || '')}</div>` +
+            `<div class='ci'><b>${esc(b.name || 'Клиент')}</b>` +
+            (b.contact ? `<span>${esc(b.contact)}</span>` : '') +
+            (b.comment ? `<span>${esc(b.comment)}</span>` : '') +
+            `</div>` +
+            `<div class='ss'>${esc(b.id)}</div></div>`;
+        }).join('')
+      : `<p class='empty'>За этот период отмен нет</p>`;
+  }
+
+  /* ── Вкладки и период ── */
+  function setTab(tab) {
+    activeTab = tab;
+    $('calendar-view').hidden = tab !== 'cal';
+    $('analytics-view').hidden = tab !== 'an';
+    $('tab-cal').classList.toggle('active', tab === 'cal');
+    $('tab-an').classList.toggle('active', tab === 'an');
+    if (tab === 'an') renderAnalytics();
+  }
+  document.querySelector('.tabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-tab]');
+    if (!b) return;
+    setTab(b.dataset.tab);
+  });
+  $('an-periods').addEventListener('click', e => {
+    const b = e.target.closest('[data-period]');
+    if (!b) return;
+    anPeriod = b.dataset.period;
+    $('an-periods').querySelectorAll('.pchip').forEach(x => x.classList.toggle('active', x === b));
+    renderAnalytics();
+  });
 
   /* ── События ── */
   $('cal-grid').addEventListener('click', e => {
