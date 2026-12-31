@@ -1,16 +1,10 @@
 /* ═══════════════════════════════════════════════════════════
-   «Свободное Окно» — мобильная адаптация 3D-сайта.
+   «Свободное Окно» — адаптация 3D-сайта под планшеты и телефоны.
    Подключается ПОСЛЕ styles.css и только уточняет его.
 
-   Что делает:
-   • убирает горизонтальное переполнение (страница не шире экрана);
-   • на тач-устройствах отключает тяжёлые 3D-слои (перспектива,
-     наклон карточек, фиксированная сетка) — из-за них контент
-     «уезжал» и не отрисовывался в Android Chrome;
-   • гарантирует видимость блоков .reveal: на телефоне они
-     показываются сразу, не дожидаясь наблюдателя прокрутки;
-   • перестраивает hero: 3D-сцена встаёт под текстом, а не поверх;
-   • сжимает отступы, сетки и шрифты под узкий экран.
+   Важно: тяжёлые 3D-эффекты отключаются ТОЛЬКО на узких экранах
+   (≤900px). На планшетах (шире 900px) сцена и анимации остаются —
+   там хватает мощности, а вид должен совпадать с компьютером.
    ═══════════════════════════════════════════════════════════ */
 
 /* ── 1. Страница не шире экрана ─────────────────────────── */
@@ -19,85 +13,60 @@ html, body { width: 100%; max-width: 100%; }
 @supports not (overflow: clip) { html, body { overflow-x: hidden; } }
 img, svg, video { max-width: 100%; height: auto; }
 
-/* ── 2. Тач-устройства и узкие экраны: без тяжёлого 3D ──── */
-@media (hover: none), (pointer: coarse), (max-width: 900px) {
-  /* фиксированная перспективная сетка — огромный композитный слой */
-  .bg-grid { display: none !important; }
-
-  /* перспектива у контейнеров ломает компоновку на мобильных GPU */
-  .grid, .price-cols, .contact-grid, .stats, .faq, .hero { perspective: none !important; }
-
-  /* наклон карточек за курсором — только для мыши */
+/* ── 2. Тач-устройства: только наклон карточек ──────────── */
+@media (hover: none) and (pointer: coarse) {
   .tilt { transform: none !important; transform-style: flat !important; }
   .tilt::after { display: none !important; }
   .card:hover, .price-group:hover, details:hover, .stat:hover { transform: none !important; }
+}
+
+/* ── 3. Узкие экраны (телефоны, планшеты в портрете ≤900) ── */
+@media (max-width: 900px) {
+  .bg-grid { display: none !important; }
+  .grid, .price-cols, .contact-grid, .stats, .faq, .hero { perspective: none !important; }
   .card .ico, .master-card .ava, .card:hover .ico, .master-card:hover .ava { transform: none !important; }
 
-  /* Блоки с .reveal на телефоне видны сразу: наблюдатель прокрутки
+  /* блоки .reveal показываем сразу: наблюдатель прокрутки на телефоне
      может не сработать для высоких блоков (форма записи выше экрана) */
   .js .reveal { opacity: 1 !important; translate: none !important; transition: none !important; }
 
-  /* шапка: без размытия — sticky + backdrop-filter на Android даёт артефакты */
+  /* шапка без размытия — sticky + backdrop-filter на Android даёт артефакты */
   header { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: #0e1014 !important; }
 
-  /* декоративные анимации выключаем — экономим батарею и не грузим GPU */
+  /* декоративные анимации выключаем — экономим батарею */
   .pole-body, .ring, .glow, .float-card, .badge .dot, .logo .pole, .map .pin { animation: none !important; }
 }
 
-/* ── 3. Планшеты и телефоны: раскладка в одну колонку ───── */
-@media (max-width: 900px) {
+/* ── 4. Планшеты (≤1120): блоки видны сразу, без ожидания ── */
+@media (max-width: 1120px) {
+  .js .reveal { opacity: 1 !important; translate: none !important; transition: none !important; }
+
   .wrap { padding: 0 16px; }
   section { padding: 56px 0; }
 
-  /* hero */
   .hero { padding: 28px 0 36px; }
   .hero-inner { max-width: 100%; }
-  .hero h1 { font-size: clamp(28px, 8vw, 40px); }
-  .hero p.lead { font-size: 16px; margin-bottom: 26px; }
+  .hero h1 { font-size: clamp(30px, 6vw, 44px); }
+  .hero p.lead { font-size: 17px; margin-bottom: 26px; }
   .hero-actions { gap: 10px; margin-bottom: 30px; }
-  .hero-actions .btn { flex: 1 1 100%; }
   .stats { gap: 18px 28px; }
-  .stat b { font-size: 22px; }
 
-  h2 { font-size: clamp(24px, 7vw, 32px); }
-  .sub { font-size: 15.5px; margin-bottom: 26px; }
+  h2 { font-size: clamp(26px, 5vw, 36px); }
+  .sub { font-size: 16px; margin-bottom: 26px; }
 
-  /* запись */
-  .booking-card { padding: 20px; border-radius: 16px; }
+  .booking-card { padding: 22px; border-radius: 18px; }
   .bk-step { margin-bottom: 22px; }
-  .bk-form { grid-template-columns: 1fr; }
-  .bk-form .btn { width: 100%; }
   .opts, .opts.masters { grid-template-columns: 1fr 1fr; }
-  .slots { grid-template-columns: repeat(3, 1fr); }
-  .date-chip { min-width: 70px; }
+  .slots { grid-template-columns: repeat(5, 1fr); }
   .bk-footer { flex-direction: column; align-items: stretch; gap: 12px; }
   .bk-footer .btn { width: 100%; }
 
-  /* прайс */
-  .price-group { padding: 20px; }
-  .price-row { flex-wrap: wrap; gap: 4px 10px; }
-  .price-row .dots { display: none; }
-  .price-row .name { flex: 1 1 auto; }
-  .price-row .meta { order: 3; }
-
-  /* FAQ, контакты, подвал */
+  .price-group { padding: 22px; }
   .faq { max-width: 100%; }
-  details summary { padding: 15px 16px; font-size: 15px; }
-  details p { padding: 0 16px 15px; }
-  .contact-list div { padding: 10px 0; }
-  .map { min-height: 220px; }
   .foot { flex-direction: column; gap: 10px; text-align: center; }
-
-  /* модалка */
-  .overlay { padding: 14px; }
-  .modal { padding: 22px; }
-
-  /* меню и шапка */
-  .nav { height: 64px; }
-  .menu { top: 64px; max-height: calc(100vh - 64px); overflow-y: auto; }
 }
 
-/* ── 4. Телефоны ─────────────────────────────────────────── */
+/* ── 5. Телефоны (≤560) ─────────────────────────────────── */
 @media (max-width: 560px) {
   .wrap { padding: 0 14px; }
   section { padding: 44px 0; }
@@ -106,10 +75,11 @@ img, svg, video { max-width: 100%; height: auto; }
   .hero-inner { order: 1; }
   .hero h1 { font-size: clamp(26px, 8.5vw, 34px); }
   .hero p.lead { font-size: 15.5px; }
+  .hero-actions .btn { flex: 1 1 100%; }
 
   .logo { font-size: 17px; }
   .nav { height: 60px; }
-  .menu { top: 60px; max-height: calc(100vh - 60px); }
+  .menu { top: 60px; max-height: calc(100vh - 60px); overflow-y: auto; }
 
   .badge { font-size: 12.5px; padding: 7px 12px; margin-bottom: 18px; }
 
@@ -124,14 +94,22 @@ img, svg, video { max-width: 100%; height: auto; }
   .stat span { font-size: 12px; }
 
   .price-group { padding: 16px; }
-  .price-row .name { font-size: 14px; }
+  .price-row { flex-wrap: wrap; gap: 4px 10px; }
+  .price-row .dots { display: none; }
+  .price-row .name { font-size: 14px; flex: 1 1 auto; }
   .price-row .val { font-size: 14px; }
-  .price-row .meta { font-size: 12px; }
+  .price-row .meta { font-size: 12px; order: 3; }
 
   .btn { padding: 11px 16px; font-size: 14.5px; }
   .bk-success .big { font-size: 40px; }
   .bk-success h3 { font-size: 20px; }
   .success-details { width: 100%; padding: 14px 16px; font-size: 14.5px; }
+
+  .faq details summary { padding: 15px 16px; font-size: 15px; }
+  .faq details p { padding: 0 16px 15px; }
+  .map { min-height: 220px; }
+  .overlay { padding: 14px; }
+  .modal { padding: 22px; }
 
   /* 3D-сцена: встаёт под текстом, уменьшенная, не перекрывает контент */
   .hero-3d {
@@ -158,7 +136,7 @@ img, svg, video { max-width: 100%; height: auto; }
   .hero-3d .float-card.f1 { right: 0; top: 2%; }
 }
 
-/* ── 5. Очень узкие экраны (до 380px) ───────────────────── */
+/* ── 6. Очень узкие экраны (до 380px) ───────────────────── */
 @media (max-width: 380px) {
   .wrap { padding: 0 12px; }
   .hero h1 { font-size: 25px; }
