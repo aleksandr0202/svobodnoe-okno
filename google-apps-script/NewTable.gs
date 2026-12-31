@@ -36,7 +36,7 @@ function createFreshTable() {
 
 /** Показывает, какая таблица сейчас рабочая и куда скрипт ходит. */
 function showTable() {
-  const ss = openSs_();
+  const ss = getSpreadsheet();
   Logger.log('Таблица: «' + ss.getName() + '»');
   Logger.log('ID: ' + ss.getId());
   Logger.log('Ссылка: ' + ss.getUrl());
