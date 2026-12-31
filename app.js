@@ -25,8 +25,20 @@ document.documentElement.classList.add('js');
 const $ = id => document.getElementById(id);
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const nowHm = () => `${String(new Date().getHours()).padStart(2,'0')}:${String(new Date().getMinutes()).padStart(2,'0')}`;
-const todayIso = () => iso(new Date());
+
+/* Сервер считает даты по своему поясу (TIMEZONE, Europe/Moscow), а телефон может быть в другом.
+   Поэтому «сегодня» и «сейчас» берём с сервера: из ответа data.time (местное время сервера)
+   вычисляем сдвиг и дальше считаем от него. До первого ответа — локальное время. */
+let serverSkew = null;
+function syncServerTime(t) {
+  const m = String(t || '').match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) return;
+  const asLocal = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+  serverSkew = asLocal.getTime() - Date.now();
+}
+const serverNow = () => new Date(Date.now() + (serverSkew || 0));
+const nowHm = () => `${String(serverNow().getHours()).padStart(2,'0')}:${String(serverNow().getMinutes()).padStart(2,'0')}`;
+const todayIso = () => iso(serverNow());
 
 /* Ник в Telegram: @nick, nick или ссылка t.me/nick → '@nick'; '' — пусто; null — некорректно */
 function normalizeTelegram(v) {
@@ -60,6 +72,7 @@ function gasGet(params) {
     function finish(data, err) {
       if (done) return; done = true;
       clearTimeout(timer);
+      if (data && data.time) syncServerTime(data.time);
       if (data && data.ok) resolve(data);
       else reject(new Error(err || (data && data.message) || 'Сервер вернул ошибку'));
     }
@@ -180,7 +193,7 @@ function renderDates() {
     return;
   }
   const today = todayIso();
-  const tomorrow = iso(new Date(Date.now() + 864e5));
+  const tomorrow = iso(new Date(serverNow().getTime() + 864e5));
   box.innerHTML = list.map(ds => {
     const d = new Date(ds + 'T00:00:00');
     const label = ds === today ? 'Сегодня' : (ds === tomorrow ? 'Завтра'
@@ -318,6 +331,7 @@ async function onSubmit() {
     });
     let data = null;
     try { data = await res.json(); } catch (e) { data = null; }
+    if (data && typeof data.time === 'string' && data.time.indexOf('T') > 0) syncServerTime(data.time);
 
     if (data && data.ok) {
       busySet.add(state.date + '|' + state.slot);
