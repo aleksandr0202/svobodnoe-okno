@@ -6,11 +6,12 @@
 <title>Свободное Окно — онлайн-запись в парикмахерскую</title>
 <meta name="description" content="Онлайн-запись в парикмахерскую и барбершоп. Выбирайте свободное окошко за 30 секунд — без звонков.">
 <meta name="theme-color" content="#0e1014">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💈</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✂️</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=5">
-<link rel="stylesheet" href="mobile.css?v=2">
+<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="mobile.css?v=3">
+<link rel="stylesheet" href="hero.css?v=1">
 </head>
 <body>
 
@@ -20,7 +21,7 @@
 <!-- ═══════════ ШАПКА ═══════════ -->
 <header id="header">
   <div class="wrap nav">
-    <a class="logo" href="#top"><span class="pole"></span> Свободное&nbsp;Окно</a>
+    <a class="logo" href="#top"><span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 3l10 13M17 3L7 16"/><circle cx="6.5" cy="19" r="2.6"/><circle cx="17.5" cy="19" r="2.6"/></svg></span> Свободное&nbsp;Окно</a>
     <nav class="menu" id="menu">
       <a href="#booking">Запись онлайн</a>
       <a href="#prices">Прайс</a>
@@ -40,27 +41,64 @@
 
 <!-- ═══════════ HERO ═══════════ -->
 <section class="hero" id="top">
-  <!-- 3D-сцена: вращающийся барберский столб, кольца, парящие карточки -->
+  <!-- 3D-сцена: парикмахерские ножницы, кольца, парящие карточки -->
   <div class="hero-3d" id="hero3d" aria-hidden="true">
     <div class="scene" id="scene">
       <div class="glow g1"></div>
       <div class="glow g2"></div>
       <div class="ring"></div>
       <div class="ring r2"></div>
-      <div class="pole">
-        <div class="pole-body">
-          <span style="--a:0deg"></span>
-          <span style="--a:45deg"></span>
-          <span style="--a:90deg"></span>
-          <span style="--a:135deg"></span>
-          <span style="--a:180deg"></span>
-          <span style="--a:225deg"></span>
-          <span style="--a:270deg"></span>
-          <span style="--a:315deg"></span>
-        </div>
-        <div class="pole-cap top"></div>
-        <div class="pole-cap bottom"></div>
-      </div>
+
+      <svg class="shears" viewBox="0 0 400 400" role="presentation" focusable="false">
+        <defs>
+          <linearGradient id="hSteelA" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0" stop-color="#b8551a"/>
+            <stop offset=".42" stop-color="#ff9a3c"/>
+            <stop offset=".78" stop-color="#ffcf6a"/>
+            <stop offset="1" stop-color="#fff6de"/>
+          </linearGradient>
+          <linearGradient id="hSteelB" x1="1" y1="1" x2="0" y2="0">
+            <stop offset="0" stop-color="#b8551a"/>
+            <stop offset=".42" stop-color="#ff9a3c"/>
+            <stop offset=".78" stop-color="#ffcf6a"/>
+            <stop offset="1" stop-color="#fff6de"/>
+          </linearGradient>
+          <linearGradient id="hRingG" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#ffe7b3"/>
+            <stop offset=".5" stop-color="#ffb02e"/>
+            <stop offset="1" stop-color="#b8551a"/>
+          </linearGradient>
+        </defs>
+
+        <!-- половина A: лезвие вверх-вправо, кольцо вниз-влево -->
+        <g class="blade-a">
+          <path d="M200 186 C240 130 290 80 336 34 C340 46 334 60 320 70 C282 104 238 148 212 190 Z" fill="url(#hSteelA)"/>
+          <path d="M250 112 L310 54" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
+          <path d="M194 194 C174 232 152 262 134 288" fill="none" stroke="url(#hRingG)" stroke-width="20" stroke-linecap="round"/>
+          <ellipse cx="112" cy="316" rx="34" ry="44" transform="rotate(-16 112 316)" fill="none" stroke="url(#hRingG)" stroke-width="20"/>
+        </g>
+
+        <!-- половина B: лезвие вверх-влево, кольцо вниз-вправо -->
+        <g class="blade-b">
+          <path d="M200 186 C160 130 110 80 64 34 C60 46 66 60 80 70 C118 104 162 148 188 190 Z" fill="url(#hSteelB)"/>
+          <path d="M150 112 L90 54" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/>
+          <path d="M206 194 C226 232 248 262 266 288" fill="none" stroke="url(#hRingG)" stroke-width="20" stroke-linecap="round"/>
+          <ellipse cx="288" cy="316" rx="34" ry="44" transform="rotate(16 288 316)" fill="none" stroke="url(#hRingG)" stroke-width="20"/>
+        </g>
+
+        <!-- винт -->
+        <circle cx="200" cy="186" r="13" fill="#1a1206" stroke="url(#hRingG)" stroke-width="4"/>
+        <circle cx="200" cy="186" r="4" fill="#ffe7b3"/>
+
+        <!-- искры -->
+        <g class="spark">
+          <circle cx="332" cy="128" r="3.2" fill="#ffd79a"/>
+          <circle cx="68" cy="132" r="2.6" fill="#ffd79a"/>
+          <circle cx="344" cy="238" r="2.2" fill="#ffb02e"/>
+          <circle cx="52" cy="244" r="2.2" fill="#ffb02e"/>
+        </g>
+      </svg>
+
       <div class="float-card f1"><b>9:00</b><span>свободно</span></div>
       <div class="float-card f2"><b>30 сек</b><span>на запись</span></div>
       <div class="float-card f3"><b>0 ₽</b><span>предоплата</span></div>
