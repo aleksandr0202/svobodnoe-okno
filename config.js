@@ -22,13 +22,33 @@ window.APP_CONFIG = {
      Пример: 'a1f3c9d2': 'img/masha.jpg' */
   masterPhotos: {},
 
-  /* Запасные фото: если для мастера своё фото не задано, берётся по порядку из этого списка */
+  /* Запасные портреты: если у мастера своё фото не задано, ему достаётся
+     одно из этих — по хешу id, чтобы у разных мастеров были разные фото,
+     а при перезагрузке страницы фото не «прыгало». 24 портрета. */
   masterPhotoPool: [
     'https://randomuser.me/api/portraits/women/44.jpg',
     'https://randomuser.me/api/portraits/men/32.jpg',
     'https://randomuser.me/api/portraits/women/68.jpg',
     'https://randomuser.me/api/portraits/men/76.jpg',
     'https://randomuser.me/api/portraits/women/12.jpg',
-    'https://randomuser.me/api/portraits/men/54.jpg'
+    'https://randomuser.me/api/portraits/men/54.jpg',
+    'https://randomuser.me/api/portraits/women/65.jpg',
+    'https://randomuser.me/api/portraits/men/11.jpg',
+    'https://randomuser.me/api/portraits/women/21.jpg',
+    'https://randomuser.me/api/portraits/men/22.jpg',
+    'https://randomuser.me/api/portraits/women/33.jpg',
+    'https://randomuser.me/api/portraits/men/41.jpg',
+    'https://randomuser.me/api/portraits/women/47.jpg',
+    'https://randomuser.me/api/portraits/men/63.jpg',
+    'https://randomuser.me/api/portraits/women/52.jpg',
+    'https://randomuser.me/api/portraits/men/85.jpg',
+    'https://randomuser.me/api/portraits/women/90.jpg',
+    'https://randomuser.me/api/portraits/men/29.jpg',
+    'https://randomuser.me/api/portraits/women/16.jpg',
+    'https://randomuser.me/api/portraits/men/60.jpg',
+    'https://randomuser.me/api/portraits/women/25.jpg',
+    'https://randomuser.me/api/portraits/men/15.jpg',
+    'https://randomuser.me/api/portraits/women/38.jpg',
+    'https://randomuser.me/api/portraits/men/48.jpg'
   ]
 };
