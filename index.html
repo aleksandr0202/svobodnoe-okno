@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=10">
 <link rel="stylesheet" href="mobile.css?v=7">
-<link rel="stylesheet" href="hero.css?v=6">
+<link rel="stylesheet" href="hero.css?v=7">
 <style>
   /* ── 3D-выбор мастера ── */
   .msel{position:relative}
@@ -67,9 +67,9 @@
   .tm-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
   .tm-head h2{
     margin:0;font-size:clamp(20px,4vw,28px);
-    background:linear-gradient(180deg,#ffe8ad 0%,#ffb02e 55%,#ff8a3d 100%);
+    background:linear-gradient(180deg,#ffd98a 0%,#ffb02e 55%,#ff8000 100%);
     -webkit-background-clip:text;background-clip:text;color:transparent;
-    filter:drop-shadow(0 4px 14px rgba(255,176,46,.22));
+    text-shadow:none;filter:drop-shadow(0 2px 0 rgba(0,0,0,.55));
   }
   .tm-all{color:var(--accent);font-weight:700;font-size:14px;white-space:nowrap}
   .tm-row{
@@ -144,7 +144,7 @@
   .svc .ico{
     display:flex;align-items:center;justify-content:center;
     width:32px;height:32px;color:var(--accent);
-    filter:drop-shadow(0 6px 12px rgba(255,176,46,.25));
+    filter:drop-shadow(0 2px 0 rgba(0,0,0,.45));
   }
   .svc .ico svg{width:28px;height:28px;display:block;overflow:visible}
   .svc b{font-size:13px;font-weight:700;line-height:1.2}
@@ -212,15 +212,15 @@
   <div class="wrap nav hdr">
     <a class="logo" href="#top">
       <span class="logo-mark" aria-hidden="true">
-        <svg viewBox="0 0 32 32" width="30" height="30" focusable="false">
+        <svg viewBox="0 0 32 32" width="34" height="34" focusable="false">
           <defs>
             <linearGradient id="scGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0" stop-color="#ffffff"/>
-              <stop offset=".55" stop-color="#e2e7ef"/>
+              <stop offset=".55" stop-color="#e6ebf2"/>
               <stop offset="1" stop-color="#9aa3b2"/>
             </linearGradient>
           </defs>
-          <g fill="none" stroke="url(#scGrad)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <g fill="none" stroke="url(#scGrad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
             <path d="M8.6 4.6l13.2 16.4"/>
             <path d="M23.4 4.6L10.2 21"/>
             <circle cx="8" cy="24.6" r="3.4"/>
