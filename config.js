@@ -15,5 +15,20 @@ window.APP_CONFIG = {
   daysAhead: 21,
 
   phone: '+7 900 123-45-67',
-  workHours: '7:00–21:00'
+  workHours: '7:00–21:00',
+
+  /* Фото мастеров в блоке «Топ-мастера недели».
+     Ключ — id мастера из листа Admins (колонка id), значение — ссылка на фото.
+     Пример: 'a1f3c9d2': 'img/masha.jpg' */
+  masterPhotos: {},
+
+  /* Запасные фото: если для мастера своё фото не задано, берётся по порядку из этого списка */
+  masterPhotoPool: [
+    'https://randomuser.me/api/portraits/women/44.jpg',
+    'https://randomuser.me/api/portraits/men/32.jpg',
+    'https://randomuser.me/api/portraits/women/68.jpg',
+    'https://randomuser.me/api/portraits/men/76.jpg',
+    'https://randomuser.me/api/portraits/women/12.jpg',
+    'https://randomuser.me/api/portraits/men/54.jpg'
+  ]
 };
