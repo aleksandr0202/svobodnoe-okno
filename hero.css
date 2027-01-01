@@ -2,6 +2,10 @@
    «Свободное Окно» — 3D-шапка и hero: ЖЁСТКАЯ экструзия.
    Все тени — только со смещением, blur = 0. Никакой дымки.
    Подключается ПОСЛЕ styles.css и mobile.css.
+
+   ВАЖНО про H1: на элементе с background-clip:text НИКОГДА не
+   висит text-shadow. 3D-слой — отдельный псевдоэлемент .h3d::before
+   с непрозрачной тёмной заливкой и ступенчатой тенью вниз.
    ═══════════════════════════════════════════════════════════ */
 
 /* ── Фон: перспективный пол (тонкие чёткие линии) ───────────── */
@@ -15,8 +19,8 @@
   content:""; position:absolute; left:-60%; right:-60%; top:-75%; bottom:auto; height:210%;
   transform:rotateX(65deg); transform-origin:50% 100%;
   background-image:
-    linear-gradient(to bottom,rgba(255,166,44,.20) 0,rgba(255,166,44,.20) 1px,transparent 1px),
-    linear-gradient(to right,rgba(255,166,44,.20) 0,rgba(255,166,44,.20) 1px,transparent 1px);
+    linear-gradient(to bottom,rgba(255,166,44,.16) 0,rgba(255,166,44,.16) 1px,transparent 1px),
+    linear-gradient(to right,rgba(255,166,44,.16) 0,rgba(255,166,44,.16) 1px,transparent 1px);
   background-size:72px 72px; background-position:0 0;
   animation:none;
   -webkit-backface-visibility:hidden; backface-visibility:hidden;
@@ -40,18 +44,14 @@
   .bg-grid::before{ background-size:42px 42px; }
 }
 
-/* ── Фон hero: почти чёрный, тёплый свет — только в углу ─────── */
+/* ── Фон hero: чистый тёмный. Никаких пятен за текстом ──────── */
 .hero{
   position:relative;
   padding:26px 0 40px;
-  background:#0b0e12;
+  background:#0b0e13;
 }
-/* угол: чёткий линейный градиент, текста не касается; сбрасываем круг из styles.css */
-.hero::before{
-  content:""; position:absolute; inset:0; z-index:0; pointer-events:none;
-  width:auto; height:auto; border-radius:0;
-  background:linear-gradient(215deg, rgba(255,150,40,.16) 0%, rgba(255,150,40,.06) 18%, rgba(255,150,40,0) 36%);
-}
+/* круглые пятна из styles.css отключены полностью */
+.hero::before{ content:none; }
 .hero::after{ content:none; }
 
 /* ── Шапка: тёмная 3D-плашка ───────────────────────────────── */
@@ -83,35 +83,38 @@ header.scrolled{padding:6px 0; background:transparent; box-shadow:none}
     inset 0 -2px 0 rgba(0,0,0,.55);
 }
 
-/* логотип: плотный кремово-белый + голубое «Окно», чёткая экструзия */
+/* ── Логотип: кремово-белое «Свободное» + чистое голубое «Окно»,
+      экструзия СТРОГО вниз, blur = 0 ─────────────────────────── */
 .logo{
   display:flex; align-items:center; gap:10px; flex:0 0 auto;
   font-weight:800; font-size:19px; letter-spacing:-.02em; line-height:1;
-  color:#fff6e3;
+  color:#fff6e5;
   text-shadow:
-    0 1px 0 #c9bca2,
-    0 2px 0 #9d9077,
-    0 3px 0 #6e634e,
-    0 4px 0 #40382a,
-    0 5px 0 #1c1811;
+    0 2px 0 #7d7362,
+    0 4px 0 #4a4337,
+    0 6px 0 #221e18;
+}
+.logo .logo-white{
+  color:#fff6e5;
+  text-shadow:
+    0 2px 0 #7d7362,
+    0 4px 0 #4a4337,
+    0 6px 0 #221e18;
 }
 .logo .logo-blue{
   color:#00e5ff;
   text-shadow:
-    0 1px 0 #00a3b8,
-    0 2px 0 #00808f,
-    0 3px 0 #005e69,
-    0 4px 0 #003d45,
-    0 5px 0 #001f24;
+    0 2px 0 #006c80,
+    0 4px 0 #004552,
+    0 6px 0 #00242b;
 }
+/* ножницы: плотные, бело-серебристые, тень жёсткая без размытия */
 .logo-mark{
   display:inline-flex; align-items:center; justify-content:center;
-  width:34px; height:34px; flex:0 0 auto; font-size:0; line-height:0;
-  /* жёсткая тень под ножницами — без размытия */
+  width:32px; height:32px; flex:0 0 auto; font-size:0; line-height:0;
   filter:drop-shadow(0 2px 0 #2b313c) drop-shadow(0 2px 0 #10141a);
 }
 .logo-mark svg{ width:100%; height:100%; display:block; }
-/* плотнее штрих ножниц, чем в разметке */
 .logo-mark svg g{ stroke-width:3; }
 
 /* бургер: тёмный объёмный квадрат с золотистой кромкой */
@@ -154,26 +157,62 @@ header.scrolled{padding:6px 0; background:transparent; box-shadow:none}
   animation:none;
 }
 
-/* H1: белая часть + оранжевая — обе с ЖЁСТКОЙ экструзией вниз */
+/* ── H1: ДВА СЛОЯ. Родитель — чистый текст/градиент, тень — в ::before ── */
 .hero h1{
-  font-size:clamp(30px,7.2vw,52px); font-weight:800;
-  line-height:1.08; letter-spacing:-.035em; margin-bottom:16px;
-  color:#fff7e8; transform:none;
-  text-shadow:
-    0 2px 0 #b9a88c,
-    0 4px 0 #6b5d47,
-    0 6px 0 #2a241b,
-    0 8px 0 rgba(0,0,0,.35);
+  display:block;
+  margin:0 0 18px;
+  font-size:clamp(30px,7.2vw,52px);
+  font-weight:900;
+  line-height:1.22;
+  letter-spacing:-.035em;
+  color:#fff6e5;
+  text-shadow:none;
+  transform:none;
 }
-.hero h1 .accent{
+/* общий слой 3D */
+.hero h1 .h3d{
+  position:relative;
   display:inline-block;
-  background:linear-gradient(180deg,#ffc247 0%,#ffb02e 42%,#ff7a00 100%);
-  -webkit-background-clip:text; background-clip:text; color:transparent;
-  /* три ступени по 2px: жёсткая тёмно-коричневая грань, без ореолов */
-  filter:
-    drop-shadow(0 2px 0 #8a3c00)
-    drop-shadow(0 2px 0 #5c2600)
-    drop-shadow(0 2px 0 #2e1300);
+  z-index:0;                 /* создаёт свой контекст наложения */
+  font-weight:900;
+  line-height:1.18;
+  padding-bottom:.12em;      /* место под экструзию, чтобы не резалась */
+  margin:0 0 .16em;          /* воздух до следующей строки */
+  text-shadow:none;          /* на самом элементе тени НЕТ */
+}
+/* тёмная подложка-экструзия: непрозрачная заливка + ступени вниз без blur */
+.hero h1 .h3d::before{
+  content:attr(data-text);
+  position:absolute; left:0; top:0; z-index:-1;
+  width:100%;
+  pointer-events:none;
+  background:none;
+  text-shadow:
+    0 2px 0 #30281f,
+    0 4px 0 #1e1913,
+    0 6px 0 #0d0b08;
+}
+/* белая часть: цвет #fff6e5, подложка #4a4033 */
+.hero h1 .h3d-light{
+  color:#fff6e5;
+  background:none;
+}
+.hero h1 .h3d-light::before{
+  color:#4a4033;
+  -webkit-text-fill-color:#4a4033;
+  background:none;
+}
+/* оранжевая часть: градиент по тексту, подложка #6b2c00 */
+.hero h1 .h3d-orange{
+  color:transparent;
+  background:linear-gradient(180deg,#ffbe3d 0%,#ff8a00 100%);
+  -webkit-background-clip:text; background-clip:text;
+  -webkit-text-fill-color:transparent;
+}
+.hero h1 .h3d-orange::before{
+  color:#6b2c00;
+  -webkit-text-fill-color:#6b2c00;
+  background:none;
 }
 
 .hero p.lead{
@@ -252,13 +291,7 @@ header.scrolled{padding:6px 0; background:transparent; box-shadow:none}
   .hero{ padding:18px 0 30px; }
   .hero h1{
     font-size:clamp(28px,8.4vw,36px);
-    text-shadow:0 2px 0 #b9a88c, 0 4px 0 #6b5d47, 0 6px 0 #2a241b, 0 7px 0 rgba(0,0,0,.35);
-  }
-  .hero h1 .accent{
-    filter:
-      drop-shadow(0 2px 0 #8a3c00)
-      drop-shadow(0 2px 0 #5c2600)
-      drop-shadow(0 2px 0 #2e1300);
+    line-height:1.24;
   }
   .hero p.lead{ font-size:15px; margin-bottom:20px; }
   .hero-actions{ gap:12px; margin-bottom:20px; }
