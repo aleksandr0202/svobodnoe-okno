@@ -83,6 +83,104 @@
   .msg.ok{background:rgba(62,207,142,.12);border:1px solid rgba(62,207,142,.35);color:#9be7c4}
   .bk-success a{color:var(--accent)}
   .hint a{color:var(--accent)}
+
+  /* ══════ НОВЫЕ БЛОКИ (по макету) ══════ */
+  /* ── Топ-мастера недели ── */
+  .tm-section{padding:26px 0 10px}
+  .tm-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:16px}
+  .tm-head h2{margin:0;font-size:clamp(22px,4vw,30px)}
+  .tm-all{color:var(--accent);font-weight:700;font-size:14px;white-space:nowrap}
+  .tm-row{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .tm-card{
+    background:linear-gradient(160deg,#1c2231 0%,#12161f 100%);
+    border:1px solid var(--line);border-radius:18px;padding:14px;
+    display:flex;flex-direction:column;gap:10px;
+    box-shadow:0 14px 34px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.05);
+    transition:transform .2s, border-color .2s;
+  }
+  .tm-card:hover{transform:translateY(-3px);border-color:#3a4252}
+  .tm-top{display:flex;gap:12px;align-items:center}
+  .tm-photo{
+    width:64px;height:64px;flex:0 0 auto;border-radius:50%;overflow:hidden;
+    display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#1a1206;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));
+    box-shadow:0 8px 18px rgba(255,176,46,.25), inset 0 1px 0 rgba(255,255,255,.4);
+  }
+  .tm-photo img{width:100%;height:100%;object-fit:cover;display:block}
+  .tm-name{font-weight:800;font-size:16px;display:block}
+  .tm-role{display:block;color:var(--accent);font-size:12.5px;font-weight:700;margin-top:2px}
+  .tm-spec{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+  .tm-stars{color:var(--accent);letter-spacing:2px;font-size:13px;margin-top:4px}
+  .tm-book{margin-top:auto;padding:10px 14px;font-size:14px;border-radius:12px}
+
+  /* ── Баннер скидки ── */
+  .promo-wrap{padding:22px 0 6px}
+  .promo{
+    position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;
+    padding:22px 24px;border-radius:20px;overflow:hidden;
+    background:linear-gradient(120deg,#ff9a2e 0%,#ff6a2a 60%,#c94a12 100%);
+    box-shadow:0 18px 40px rgba(255,120,30,.25), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .promo::after{
+    content:"";position:absolute;right:-40px;top:-70px;width:240px;height:240px;border-radius:50%;
+    background:radial-gradient(circle,rgba(255,255,255,.35),transparent 65%);pointer-events:none;
+  }
+  .promo b{display:block;font-size:clamp(22px,5vw,30px);font-weight:800;color:#1a1206;line-height:1.1}
+  .promo span{color:#3a1f05;font-weight:700;font-size:14.5px}
+  .promo-badge{
+    position:relative;z-index:1;flex:0 0 auto;text-align:center;color:#fff;
+    background:rgba(20,16,10,.78);border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:10px 16px;
+    box-shadow:0 10px 24px rgba(0,0,0,.35);
+  }
+  .promo-badge b{color:#ffd58a;font-size:19px}
+  .promo-badge span{display:block;color:#cfd3dc;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+
+  /* ── Плитки услуг ── */
+  .svc-section{padding:22px 0 6px}
+  .svc-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .svc{
+    background:linear-gradient(160deg,#1c2231 0%,#12161f 100%);
+    border:1px solid var(--line);border-radius:18px;padding:18px 8px;
+    display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;
+    box-shadow:0 12px 28px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05);
+    transition:transform .2s, border-color .2s;
+  }
+  .svc:hover{transform:translateY(-3px);border-color:#3a4252}
+  .svc .ico{font-size:26px;line-height:1;filter:drop-shadow(0 6px 12px rgba(255,176,46,.25))}
+  .svc b{font-size:13.5px;font-weight:700}
+
+  /* ── Отзывы клиентов ── */
+  .rev-section{padding:26px 0 6px}
+  .rev-row{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  .rev{
+    background:linear-gradient(160deg,#1c2231 0%,#12161f 100%);
+    border:1px solid var(--line);border-radius:18px;padding:18px;
+    box-shadow:0 12px 28px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05);
+  }
+  .rev .stars{color:var(--accent);letter-spacing:2px;font-size:14px}
+  .rev p{color:var(--muted);font-size:14px;margin:10px 0 14px;line-height:1.55}
+  .rev .who{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+  .rev .who .ava{
+    width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-size:13px;font-weight:800;color:#1a1206;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));
+  }
+  .rev .who b{color:var(--text)}
+
+  @media(max-width:760px){
+    .tm-row{display:flex;overflow-x:auto;gap:12px;padding-bottom:6px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+    .tm-card{flex:0 0 72vw;max-width:280px;scroll-snap-align:start}
+    .rev-row{grid-template-columns:1fr}
+  }
+  @media(max-width:560px){
+    .tm-section{padding:18px 0 6px}
+    .promo{padding:18px 16px;border-radius:18px}
+    .promo-badge{padding:8px 12px}
+    .svc-row{gap:8px}
+    .svc{padding:14px 6px;border-radius:16px}
+    .svc b{font-size:12px}
+    .svc .ico{font-size:22px}
+  }
 </style>
 </head>
 <body>
@@ -93,6 +191,7 @@
     <a class="logo" href="#top"><span class="logo-mark" aria-hidden="true">✂</span> Свободное&nbsp;Окно</a>
     <nav class="menu" id="menu">
       <a href="#booking">Запись онлайн</a>
+      <a href="#masters">Мастера</a>
       <a href="#prices">Прайс</a>
       <a href="#about">Почему мы</a>
       <a href="#faq">Вопросы</a>
@@ -155,6 +254,66 @@
     <div class="float-card f1"><b>9:00</b><span>свободно</span></div>
     <div class="float-card f2"><b>30 сек</b><span>на запись</span></div>
     <div class="float-card f3"><b>0 ₽</b><span>предоплата</span></div>
+  </div>
+</section>
+
+<!-- ═══════════ ТОП-МАСТЕРА НЕДЕЛИ ═══════════ -->
+<section class="tm-section" id="masters">
+  <div class="wrap">
+    <div class="tm-head reveal">
+      <h2>Топ-мастера недели</h2>
+      <a class="tm-all" href="#booking">Записаться →</a>
+    </div>
+    <div class="tm-row" id="top-masters">
+      <div class="hint">Загружаем мастеров…</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ СКИДКА ═══════════ -->
+<section class="promo-wrap">
+  <div class="wrap">
+    <div class="promo reveal">
+      <div>
+        <b>Скидка 20%</b>
+        <span>на первое посещение</span>
+      </div>
+      <div class="promo-badge">
+        <b>9:00</b>
+        <span>свободно</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ УСЛУГИ ═══════════ -->
+<section class="svc-section">
+  <div class="wrap">
+    <div class="svc-row">
+      <a class="svc reveal" href="#booking"><span class="ico">✂️</span><b>Стрижка</b></a>
+      <a class="svc reveal" href="#booking"><span class="ico">🎨</span><b>Окрашивание</b></a>
+      <a class="svc reveal" href="#booking"><span class="ico">💅</span><b>Маникюр</b></a>
+      <a class="svc reveal" href="#booking"><span class="ico">👁️</span><b>Брови</b></a>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ ОТЗЫВЫ ═══════════ -->
+<section class="rev-section" id="reviews">
+  <div class="wrap">
+    <h2 class="reveal">Отзывы клиентов</h2>
+    <div class="rev-row" style="margin-top:16px">
+      <div class="rev reveal">
+        <div class="stars">★★★★★</div>
+        <p>«Записалась вечером на следующее утро — окошко нашлось сразу. Пришла, всё по времени, мастер — волшебница.»</p>
+        <div class="who"><span class="ava">И</span><span><b>Ирина</b> · стрижка и укладка</span></div>
+      </div>
+      <div class="rev reveal">
+        <div class="stars">★★★★★</div>
+        <p>«Хожу к своему мастеру второй год. Запись онлайн — это космос: не нужно звонить и уговаривать „найдите время“.»</p>
+        <div class="who"><span class="ava">С</span><span><b>Сергей</b> · стрижка</span></div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -288,6 +447,6 @@
 </footer>
 
 <script src="config.js"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
