@@ -4,29 +4,33 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Свободное Окно — онлайн-запись в парикмахерскую</title>
-<meta name="description" content="Онлайн-запись в парикмахерскую и барбершоп. Выбирайте свободное окошко за 30 секунд — без звонков.">
-<meta name="theme-color" content="#0e1014">
+<meta name="description" content="Онлайн-запись в парикмахерскую. Выберите мастера, день и свободное окошко — без звонков.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✂️</text></svg>">
-<link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=8">
-<link rel="stylesheet" href="mobile.css?v=5">
-<link rel="stylesheet" href="hero.css?v=3">
+<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="mobile.css?v=6">
+<link rel="stylesheet" href="hero.css?v=4">
+<style>
+  select.opt{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:13px 15px;color:var(--text);font-family:inherit;font-size:15px;font-weight:600;outline:none}
+  select.opt:focus{border-color:var(--accent)}
+  .msg{display:none;margin-top:14px;padding:12px 14px;border-radius:12px;font-size:14px}
+  .msg.show{display:block}
+  .msg.err{background:rgba(255,107,107,.12);border:1px solid rgba(255,107,107,.35);color:#ffb3b3}
+  .msg.ok{background:rgba(62,207,142,.12);border:1px solid rgba(62,207,142,.35);color:#9be7c4}
+  .bk-success a{color:var(--accent)}
+  .hint a{color:var(--accent)}
+</style>
 </head>
 <body>
-
-<!-- ═══════════ 3D-ФОН: перспективная сетка ═══════════ -->
 <div class="bg-grid" aria-hidden="true"></div>
 
-<!-- ═══════════ ШАПКА ═══════════ -->
 <header id="header">
   <div class="wrap nav">
-    <a class="logo" href="#top"><span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 3l10 13M17 3L7 16"/><circle cx="6.5" cy="19" r="2.6"/><circle cx="17.5" cy="19" r="2.6"/></svg></span> Свободное&nbsp;Окно</a>
+    <a class="logo" href="#top"><span class="logo-mark" aria-hidden="true">✂</span> Свободное&nbsp;Окно</a>
     <nav class="menu" id="menu">
       <a href="#booking">Запись онлайн</a>
       <a href="#prices">Прайс</a>
       <a href="#about">Почему мы</a>
-      <a href="#masters">Мастера</a>
       <a href="#faq">Вопросы</a>
       <a href="#contacts">Контакты</a>
       <a href="manage.html">Моя запись</a>
@@ -39,76 +43,11 @@
   </div>
 </header>
 
-<!-- ═══════════ HERO ═══════════ -->
 <section class="hero" id="top">
-  <!-- 3D-сцена: парикмахерские ножницы, кольца, парящие карточки -->
-  <div class="hero-3d" id="hero3d" aria-hidden="true">
-    <div class="scene" id="scene">
-      <div class="glow g1"></div>
-      <div class="glow g2"></div>
-      <div class="ring"></div>
-      <div class="ring r2"></div>
-
-      <svg class="shears" viewBox="0 0 400 400" role="presentation" focusable="false">
-        <defs>
-          <linearGradient id="hSteelA" x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0" stop-color="#b8551a"/>
-            <stop offset=".42" stop-color="#ff9a3c"/>
-            <stop offset=".78" stop-color="#ffcf6a"/>
-            <stop offset="1" stop-color="#fff6de"/>
-          </linearGradient>
-          <linearGradient id="hSteelB" x1="1" y1="1" x2="0" y2="0">
-            <stop offset="0" stop-color="#b8551a"/>
-            <stop offset=".42" stop-color="#ff9a3c"/>
-            <stop offset=".78" stop-color="#ffcf6a"/>
-            <stop offset="1" stop-color="#fff6de"/>
-          </linearGradient>
-          <linearGradient id="hRingG" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stop-color="#ffe7b3"/>
-            <stop offset=".5" stop-color="#ffb02e"/>
-            <stop offset="1" stop-color="#b8551a"/>
-          </linearGradient>
-        </defs>
-
-        <!-- половина A: лезвие вверх-вправо, кольцо вниз-влево -->
-        <g class="blade-a">
-          <path d="M200 186 C240 130 290 80 336 34 C340 46 334 60 320 70 C282 104 238 148 212 190 Z" fill="url(#hSteelA)"/>
-          <path d="M250 112 L310 54" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
-          <path d="M194 194 C174 232 152 262 134 288" fill="none" stroke="url(#hRingG)" stroke-width="20" stroke-linecap="round"/>
-          <ellipse cx="112" cy="316" rx="34" ry="44" transform="rotate(-16 112 316)" fill="none" stroke="url(#hRingG)" stroke-width="20"/>
-        </g>
-
-        <!-- половина B: лезвие вверх-влево, кольцо вниз-вправо -->
-        <g class="blade-b">
-          <path d="M200 186 C160 130 110 80 64 34 C60 46 66 60 80 70 C118 104 162 148 188 190 Z" fill="url(#hSteelB)"/>
-          <path d="M150 112 L90 54" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/>
-          <path d="M206 194 C226 232 248 262 266 288" fill="none" stroke="url(#hRingG)" stroke-width="20" stroke-linecap="round"/>
-          <ellipse cx="288" cy="316" rx="34" ry="44" transform="rotate(16 288 316)" fill="none" stroke="url(#hRingG)" stroke-width="20"/>
-        </g>
-
-        <!-- винт -->
-        <circle cx="200" cy="186" r="13" fill="#1a1206" stroke="url(#hRingG)" stroke-width="4"/>
-        <circle cx="200" cy="186" r="4" fill="#ffe7b3"/>
-
-        <!-- искры -->
-        <g class="spark">
-          <circle cx="332" cy="128" r="3.2" fill="#ffd79a"/>
-          <circle cx="68" cy="132" r="2.6" fill="#ffd79a"/>
-          <circle cx="344" cy="238" r="2.2" fill="#ffb02e"/>
-          <circle cx="52" cy="244" r="2.2" fill="#ffb02e"/>
-        </g>
-      </svg>
-
-      <div class="float-card f1"><b>9:00</b><span>свободно</span></div>
-      <div class="float-card f2"><b>30 сек</b><span>на запись</span></div>
-      <div class="float-card f3"><b>0 ₽</b><span>предоплата</span></div>
-    </div>
-  </div>
-
   <div class="wrap hero-inner">
-    <div class="badge"><span class="dot"></span> <span id="hero-badge-text">Онлайн-запись работает круглосуточно</span></div>
+    <div class="badge"><span class="dot"></span> <span id="hero-badge-text">Онлайн-запись открыта</span></div>
     <h1>Запись в парикмахерскую — <span class="accent">за 30 секунд, без звонков</span></h1>
-    <p class="lead">Выбирайте свободное окошко прямо на сайте. Подтверждение увидите сразу на экране — мы сохраним запись за вами.</p>
+    <p class="lead">Выберите мастера, день и свободное окошко прямо на сайте. Подтверждение придёт сразу, а напоминание — накануне визита.</p>
     <div class="hero-actions">
       <a href="#booking" class="btn btn-primary">Выбрать свободное окошко →</a>
       <a href="#prices" class="btn btn-ghost">Смотреть прайс</a>
@@ -119,73 +58,91 @@
       <div class="stat"><b>7:00–21:00</b><span>ежедневно</span></div>
     </div>
   </div>
+  <div class="hero-3d" aria-hidden="true">
+    <div class="glow g1"></div>
+    <div class="glow g2"></div>
+    <div class="scene">
+      <div class="ring"></div>
+      <div class="ring r2"></div>
+      <svg class="shears" viewBox="0 0 400 400" role="presentation">
+        <defs>
+          <linearGradient id="hSteelA" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#ffe9b8"/><stop offset=".55" stop-color="#ffb02e"/><stop offset="1" stop-color="#c97a10"/>
+          </linearGradient>
+          <linearGradient id="hSteelB" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#ffd58a"/><stop offset=".5" stop-color="#ff8a3d"/><stop offset="1" stop-color="#a85c08"/>
+          </linearGradient>
+        </defs>
+        <g class="blade-a">
+          <path d="M200 186 L176 34 Q174 24 184 26 L198 30 L206 186 Z" fill="url(#hSteelA)"/>
+          <path d="M200 186 L200 196 Q200 220 188 236 Q160 268 136 300 Q128 310 138 318 Q152 326 166 314 L200 240 Z" fill="url(#hSteelB)"/>
+          <ellipse cx="140" cy="336" rx="30" ry="38" fill="none" stroke="url(#hSteelA)" stroke-width="14"/>
+        </g>
+        <g class="blade-b">
+          <path d="M200 186 L224 34 Q226 24 216 26 L202 30 L194 186 Z" fill="url(#hSteelB)"/>
+          <path d="M200 186 L200 196 Q200 220 212 236 Q240 268 264 300 Q272 310 262 318 Q248 326 234 314 L200 240 Z" fill="url(#hSteelA)"/>
+          <ellipse cx="260" cy="336" rx="30" ry="38" fill="none" stroke="url(#hSteelB)" stroke-width="14"/>
+        </g>
+        <circle cx="200" cy="186" r="9" fill="#1a1206"/>
+        <circle cx="200" cy="186" r="4" fill="#ffb02e"/>
+      </svg>
+      <div class="spark"></div>
+    </div>
+    <div class="float-card f1"><b>9:00</b><span>свободно</span></div>
+    <div class="float-card f2"><b>30 сек</b><span>на запись</span></div>
+    <div class="float-card f3"><b>0 ₽</b><span>предоплата</span></div>
+  </div>
 </section>
 
-<!-- ═══════════ ОНЛАЙН-ЗАПИСЬ ═══════════ -->
 <section id="booking">
   <div class="wrap">
     <h2 class="reveal">Онлайн-запись</h2>
-    <p class="sub reveal">Три коротких шага. В списке дней — только те, когда мы работаем. Серые окошки уже заняты, жёлтым подсвечивается выбранное время.</p>
+    <p class="sub reveal">Четыре коротких шага. В списке дней — только те, когда мастер принимает. Серые окошки уже заняты, жёлтым подсвечивается выбранное время.</p>
 
     <div class="booking-card reveal" id="bk">
-      <!-- Шаг 1: дата -->
       <div class="bk-step">
-        <h4><b>1</b> · Выберите день</h4>
-        <div class="dates" id="date-list"></div>
+        <h4><b>1</b> · Выберите мастера</h4>
+        <div class="field"><select class="opt" id="bk-master"><option value="">Загружаем мастеров…</option></select></div>
+      </div>
+
+      <div class="bk-step">
+        <h4><b>2</b> · Выберите день</h4>
+        <div class="dates" id="date-list"><div class="hint">Сначала выберите мастера</div></div>
         <div class="hint" id="busy-status"></div>
       </div>
-      <!-- Шаг 2: время -->
+
       <div class="bk-step">
-        <h4><b>2</b> · Свободные окошки</h4>
-        <div class="slots" id="slot-list"></div>
+        <h4><b>3</b> · Свободные окошки</h4>
+        <div class="slots" id="slot-list"><div class="hint" style="grid-column:1/-1">Сначала выберите день</div></div>
       </div>
-      <!-- Шаг 3: контакты -->
+
       <div class="bk-step" id="form-block">
-        <h4><b>3</b> · Ваши данные</h4>
+        <h4><b>4</b> · Ваши данные</h4>
         <div class="bk-form">
-          <div class="field">
-            <label for="bk-name">Имя</label>
-            <input id="bk-name" type="text" autocomplete="name" placeholder="Как к вам обращаться?">
-          </div>
-          <div class="field">
-            <label for="bk-phone">Телефон</label>
-            <input id="bk-phone" type="tel" autocomplete="tel" placeholder="+7 (___) ___-__-__">
-          </div>
-          <button class="btn btn-primary" id="bk-submit" disabled>Записаться</button>
+          <div class="field"><label for="bk-name">Имя</label><input id="bk-name" type="text" autocomplete="name" placeholder="Как к вам обращаться?"></div>
+          <div class="field"><label for="bk-phone">Телефон</label><input id="bk-phone" type="tel" autocomplete="tel" placeholder="+7 (___) ___-__-__"></div>
         </div>
-        <div class="field" style="margin-top:12px">
-          <label for="bk-telegram">Telegram (необязательно)</label>
-          <input id="bk-telegram" type="text" autocomplete="off" placeholder="@nickname">
-        </div>
-        <div class="hint" style="margin-top:6px">Укажите, если хотите получить напоминание за день до визита — подключить его можно на странице <a href="manage.html" style="text-decoration:underline">«Моя запись»</a>.</div>
-        <div class="field" style="margin-top:12px">
-          <label for="bk-comment">Комментарий (необязательно)</label>
-          <input id="bk-comment" type="text" maxlength="300" placeholder="Например: пожелания к стрижке">
-        </div>
-        <div class="msg" id="bk-msg" role="status" aria-live="polite"></div>
+        <div class="field" style="margin-top:10px"><label for="bk-comment">Комментарий (необязательно)</label><input id="bk-comment" type="text" placeholder="Например: только кончики"></div>
+        <button class="btn btn-primary" id="bk-submit" style="margin-top:14px" disabled>Записаться</button>
+        <div class="msg" id="bk-msg"></div>
         <div class="hint">Нажимая «Записаться», вы соглашаетесь на обработку персональных данных.</div>
       </div>
-      <!-- Итог -->
+
       <div class="bk-footer">
-        <div class="bk-summary" id="bk-summary">Выберите день и время ↓</div>
+        <div class="bk-summary" id="bk-summary">Выберите мастера, день и время ↑</div>
       </div>
-      <!-- Успех -->
+
       <div class="bk-success" id="bk-success" style="display:none">
         <div class="big">🎉</div>
         <h3>Вы записаны!</h3>
         <div class="success-details" id="success-details"></div>
-        <p id="success-note">Запись сохранена. Если планы изменятся — отмените или перенесите её на странице <a href="manage.html" style="text-decoration:underline">«Моя запись»</a> (понадобятся код и телефон) либо позвоните нам.</p>
-        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
-          <a class="btn btn-ghost" href="manage.html" id="bk-manage-link">Управлять записью</a>
-          <button class="btn btn-ghost" id="bk-reset">Записаться ещё раз</button>
-        </div>
+        <p>Запись можно перенести или отменить на странице <a href="manage.html">«Моя запись»</a> — по коду и телефону.</p>
+        <button class="btn btn-ghost" id="bk-reset">Записаться ещё раз</button>
       </div>
     </div>
-    <p class="hint" style="margin-top:14px">Уже записывались? <a href="manage.html" style="text-decoration:underline">Проверить, перенести или отменить запись →</a></p>
   </div>
 </section>
 
-<!-- ═══════════ ПРАЙС ═══════════ -->
 <section id="prices" style="padding-top:0">
   <div class="wrap">
     <h2 class="reveal">Прайс-лист</h2>
@@ -196,94 +153,70 @@
         <div class="price-row"><span class="name">Женская стрижка</span><span class="dots"></span><span class="meta">60 мин</span><span class="val">1 500 ₽</span></div>
         <div class="price-row"><span class="name">Мужская стрижка</span><span class="dots"></span><span class="meta">45 мин</span><span class="val">800 ₽</span></div>
         <div class="price-row"><span class="name">Детская стрижка (до 12 лет)</span><span class="dots"></span><span class="meta">30 мин</span><span class="val">600 ₽</span></div>
-        <div class="price-row"><span class="name">Стрижка машинкой / одна длина</span><span class="dots"></span><span class="meta">25 мин</span><span class="val">500 ₽</span></div>
         <div class="price-row"><span class="name">Оформление бороды</span><span class="dots"></span><span class="meta">30 мин</span><span class="val">600 ₽</span></div>
-        <div class="price-row"><span class="name">Бритьё опасной бритвой</span><span class="dots"></span><span class="meta">30 мин</span><span class="val">700 ₽</span></div>
       </div>
       <div class="price-group reveal tilt">
         <h3>🎨 Окрашивание и уход</h3>
         <div class="price-row"><span class="name">Окрашивание в один тон</span><span class="dots"></span><span class="meta">120 мин</span><span class="val">3 500 ₽</span></div>
         <div class="price-row"><span class="name">Мелирование / аэртейч</span><span class="dots"></span><span class="meta">180 мин</span><span class="val">от 4 500 ₽</span></div>
-        <div class="price-row"><span class="name">Тонирование</span><span class="dots"></span><span class="meta">60 мин</span><span class="val">2 500 ₽</span></div>
-        <div class="price-row"><span class="name">Кератиновое выпрямление</span><span class="dots"></span><span class="meta">180 мин</span><span class="val">от 5 000 ₽</span></div>
         <div class="price-row"><span class="name">Укладка / сушка</span><span class="dots"></span><span class="meta">40 мин</span><span class="val">1 000 ₽</span></div>
-        <div class="price-row"><span class="name">Уход для волос (маска, ботокс)</span><span class="dots"></span><span class="meta">30 мин</span><span class="val">от 1 200 ₽</span></div>
+        <div class="price-row"><span class="name">Уход для волос</span><span class="dots"></span><span class="meta">30 мин</span><span class="val">от 1 200 ₽</span></div>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ═══════════ ПРЕИМУЩЕСТВА ═══════════ -->
 <section id="about" style="padding-top:0">
   <div class="wrap">
     <h2 class="reveal">Почему записываются к нам</h2>
     <p class="sub reveal">Никаких «перезвоните позже» и очередей по субботам.</p>
     <div class="grid grid-3">
-      <div class="card reveal tilt"><span class="ico">⚡</span><h3>Запись за 30 секунд</h3><p>Виджет на сайте. Вы видите только реально свободные окошки — выбрать занятое время не получится.</p></div>
-      <div class="card reveal tilt"><span class="ico">✅</span><h3>Подтверждение сразу</h3><p>Номер записи появляется на экране. А если указать Telegram — напоминание придёт туда же, от нашего бота.</p></div>
-      <div class="card reveal tilt"><span class="ico">🔁</span><h3>Легко перенести</h3><p>На странице «Моя запись» можно перенести или отменить запись — по коду и телефону, без звонков.</p></div>
-      <div class="card reveal tilt"><span class="ico">🔔</span><h3>Напоминание</h3><p>За день до визита напомним клиенту в Telegram, а владельцу — сообщением от бота.</p></div>
-      <div class="card reveal tilt"><span class="ico">💳</span><h3>Оплата на месте</h3><p>Карта, наличные, СБП.</p></div>
-      <div class="card reveal tilt"><span class="ico">☕</span><h3>Если опаздываете</h3><p>Окошко держим 10 минут. Опоздали сильнее — позвоните, мы подберём ближайшее свободное время.</p></div>
+      <div class="card reveal tilt"><span class="ico">⚡</span><h3>Запись за 30 секунд</h3><p>Вы видите только реально свободные окошки — обмануть время нельзя.</p></div>
+      <div class="card reveal tilt"><span class="ico">🔔</span><h3>Напоминание накануне</h3><p>Напомним о визите заранее, чтобы ничего не забыть.</p></div>
+      <div class="card reveal tilt"><span class="ico">🕐</span><h3>Работаем с утра</h3><p>Успеете привести ребёнка перед школой или постричься перед работой.</p></div>
+      <div class="card reveal tilt"><span class="ico">👤</span><h3>Свой мастер</h3><p>Выбирайте любимого мастера — у каждого свой график и свои окошки.</p></div>
+      <div class="card reveal tilt"><span class="ico">💳</span><h3>Оплата на месте</h3><p>Карта, наличные, СБП. Предоплата не нужна.</p></div>
+      <div class="card reveal tilt"><span class="ico">☕</span><h3>Если опаздываете</h3><p>Окошко держим 10 минут. Планы изменились — перенесите запись сами.</p></div>
     </div>
   </div>
 </section>
 
-<!-- ═══════════ МАСТЕРА ═══════════ -->
-<section id="masters" style="padding-top:0">
-  <div class="wrap">
-    <h2 class="reveal">Наши мастера</h2>
-    <p class="sub reveal">Каждый — практикующий специалист со стажем от 5 лет.</p>
-    <div class="grid grid-4">
-      <div class="card master-card reveal tilt"><div class="ava">👩‍🦰</div><h3>Анна</h3><div class="role">Топ-стилист · 12 лет</div><p class="hint">Сложные стрижки и изменения образа</p></div>
-      <div class="card master-card reveal tilt"><div class="ava">👩</div><h3>Мария</h3><div class="role">Колорист · 8 лет</div><p class="hint">Окрашивание, блонд, аэртейч</p></div>
-      <div class="card master-card reveal tilt"><div class="ava">🧔</div><h3>Дмитрий</h3><div class="role">Барбер · 7 лет</div><p class="hint">Мужские стрижки, борода, бритьё</p></div>
-      <div class="card master-card reveal tilt"><div class="ava">👩‍🦱</div><h3>Ольга</h3><div class="role">Универсал · 6 лет</div><p class="hint">Стрижки, укладки, уход</p></div>
-    </div>
-  </div>
-</section>
-
-<!-- ═══════════ FAQ ═══════════ -->
 <section id="faq" style="padding-top:0">
   <div class="wrap">
     <h2 class="reveal">Частые вопросы</h2>
     <p class="sub reveal">Не нашли ответ — позвоните: +7 900 123-45-67.</p>
     <div class="faq">
-      <details class="reveal"><summary>Можно ли перенести или отменить запись?</summary><p>Да, самостоятельно — на странице <a href="manage.html" style="text-decoration:underline">«Моя запись»</a>: понадобятся код записи и телефон. Или позвоните нам не позднее чем за 2 часа до визита.</p></details>
-      <details class="reveal"><summary>Почему в списке нет некоторых дней?</summary><p>Мы показываем только те дни и часы, когда салон работает и есть место. Если дня нет в списке — в этот день не принимаем или всё занято.</p></details>
-      <details class="reveal"><summary>Придёт ли подтверждение?</summary><p>Код записи вы видите сразу на экране. Если указали Telegram и подключили напоминания на странице «Моя запись» — напомним за день до визита.</p></details>
-      <details class="reveal"><summary>Что делать, если я опаздываю?</summary><p>Мы держим окошко 10 минут. Если опоздание больше — позвоните, мы подберём ближайшее свободное время.</p></details>
+      <details class="reveal"><summary>Можно ли перенести или отменить запись?</summary><p>Да, бесплатно — на странице <a href="manage.html">«Моя запись»</a> по коду и телефону.</p></details>
+      <details class="reveal"><summary>Что делать, если я опаздываю?</summary><p>Мы держим окошко 10 минут. Опоздали сильнее — позвоните, подберём другое время.</p></details>
       <details class="reveal"><summary>Нужна ли предоплата?</summary><p>Нет, оплата на месте после услуги.</p></details>
+      <details class="reveal"><summary>Как выбрать мастера?</summary><p>В форме записи выберите мастера — подтянутся только его дни и свободное время.</p></details>
     </div>
   </div>
 </section>
 
-<!-- ═══════════ КОНТАКТЫ ═══════════ -->
 <section id="contacts" style="padding-top:0">
   <div class="wrap">
     <h2 class="reveal">Контакты</h2>
-    <p class="sub reveal">Ждём вас каждый день с 7:00 до 21:00.</p>
+    <p class="sub reveal">Ждём вас каждый день.</p>
     <div class="contact-grid">
-      <div class="card contact-list reveal tilt">
-        <div><span class="ico">📍</span><span>г. Москва, ул. Примерная, д. 10, 1 этаж<br><small style="color:var(--muted)">5 минут от метро «Примерная»</small></span></div>
-        <div><span class="ico">📞</span><a href="tel:+79001234567"><b>+7 900 123-45-67</b> — звонок или WhatsApp</a></div>
-        <div><span class="ico">🕐</span><span>Ежедневно: 7:00 — 21:00, без выходных</span></div>
-        <div><span class="ico">✉️</span><a href="mailto:hello@svobodnoe-okno.ru">hello@svobodnoe-okno.ru</a></div>
+      <div class="card contact-list reveal">
+        <div><span class="ico">📍</span><span>г. Москва, ул. Примерная, д. 10, 1 этаж</span></div>
+        <div><span class="ico">📞</span><a href="tel:+79001234567"><b>+7 900 123-45-67</b></a></div>
+        <div><span class="ico">🕐</span><span>Ежедневно: 7:00 — 21:00</span></div>
       </div>
-      <div class="map reveal"><div><span class="pin">📍</span>Здесь будет карта<br>(Яндекс.Карты подключим при публикации)</div></div>
+      <div class="map reveal"><div><span class="pin">📍</span>Здесь будет карта</div></div>
     </div>
   </div>
 </section>
 
-<!-- ═══════════ ПОДВАЛ ═══════════ -->
 <footer>
   <div class="wrap foot">
-    <div>© 2025 «Свободное Окно» — парикмахерская и барбершоп</div>
-    <div><a href="manage.html">Моя запись</a> · <a href="#top">Наверх ↑</a></div>
+    <div>© 2027 «Свободное Окно» — парикмахерская</div>
+    <div><a href="#top">Наверх ↑</a></div>
   </div>
 </footer>
 
-<script src="config.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="config.js"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
