@@ -1,9 +1,7 @@
 /* ═══════════════════════════════════════════════════════════
-   «Свободное Окно» — фоновая 3D-сетка (перспективный пол) главного
-   экрана и логотип-ножницы в шапке.
-   Сцена с ножницами из hero убрана — карточки мастеров теперь
-   отдельным блоком-лентой.
-   Подключается после styles.css и mobile.css.
+   «Свободное Окно» — 3D-шапка и hero в стиле claymorphism.
+   Фон: перспективный пол + тёплое свечение справа сверху.
+   Подключается ПОСЛЕ styles.css и mobile.css.
    ═══════════════════════════════════════════════════════════ */
 
 /* ── Фон: перспективный пол главного экрана ─────────────────── */
@@ -25,34 +23,258 @@
   -webkit-mask-image:linear-gradient(to top,#000 0 34%,rgba(0,0,0,.55) 62%,transparent 92%);
   mask-image:linear-gradient(to top,#000 0 34%,rgba(0,0,0,.55) 62%,transparent 92%);
 }
-
-/* логотип в шапке — ножницы */
-.logo-mark{
-  display:inline-flex; align-items:center; justify-content:center;
-  width:22px; height:22px; flex:0 0 auto;
-  color:var(--accent); font-size:20px; line-height:1;
-  filter: drop-shadow(0 0 10px rgba(255,176,46,.40));
-}
-.logo-mark svg{ width:100%; height:100%; display:block; }
-
 @media (max-width:1120px){
   .bg-grid{ perspective:560px; }
   .bg-grid::before{ background-size:60px 60px; }
 }
 @media (max-width:900px){
-  /* mobile.css отключает .bg-grid — возвращаем сетку на планшетах и телефонах */
   .bg-grid{ display:block !important; perspective:520px; perspective-origin:50% 40%; }
   .bg-grid::before{ background-size:50px 50px; }
 }
 @media (max-width:560px){
-  .logo-mark{ width:20px; height:20px; font-size:18px; }
-
-  /* Сетка-пол на телефоне — только за кнопками hero.
-     После блока «Смотреть прайс» она плавно гаснет и ниже не идёт. */
   .bg-grid{
     height:520px !important;
     -webkit-mask-image:linear-gradient(to bottom,#000 0,#000 62%,rgba(0,0,0,.55) 82%,transparent 100%);
     mask-image:linear-gradient(to bottom,#000 0,#000 62%,rgba(0,0,0,.55) 82%,transparent 100%);
   }
   .bg-grid::before{ background-size:42px 42px; }
+}
+
+/* ── Тёплое свечение справа сверху и холодная подсветка снизу ── */
+.hero::before{
+  content:""; position:absolute; width:760px; height:760px; border-radius:50%;
+  top:-360px; right:-240px; z-index:0; pointer-events:none;
+  background:radial-gradient(circle at 55% 45%, rgba(255,150,40,.24) 0%, rgba(255,120,20,.10) 40%, rgba(255,120,20,0) 70%);
+}
+.hero::after{
+  content:""; position:absolute; width:520px; height:520px; border-radius:50%;
+  bottom:-260px; left:-200px; z-index:0; pointer-events:none;
+  background:radial-gradient(circle, rgba(0,229,255,.08), rgba(0,229,255,0) 65%);
+}
+
+/* ── Шапка: тёмная 3D-плашка со скруглением ─────────────────── */
+header{
+  position:sticky; top:0; z-index:50;
+  padding:10px 0;
+  background:transparent;
+  -webkit-backdrop-filter:none; backdrop-filter:none;
+  border-bottom:none;
+  box-shadow:none;
+  transition:padding .25s ease;
+}
+header.scrolled{padding:6px 0; background:transparent; box-shadow:none}
+@media (max-width:900px){
+  header{ background:transparent !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
+}
+
+.wrap.nav.hdr{
+  height:auto;
+  display:flex; align-items:center; justify-content:space-between; gap:14px;
+  padding:9px 12px 9px 14px;
+  border-radius:16px;
+  background:linear-gradient(180deg,#262d3b 0%,#181d28 48%,#0e1218 100%);
+  border:1px solid rgba(255,255,255,.07);
+  box-shadow:
+    0 6px 0 #05070a,
+    0 16px 30px rgba(0,0,0,.6),
+    inset 0 1px 0 rgba(255,255,255,.15),
+    inset 0 -2px 0 rgba(0,0,0,.5);
+}
+
+/* логотип: серебристые ножницы + объёмный текст */
+.logo{
+  display:flex; align-items:center; gap:10px; flex:0 0 auto;
+  font-weight:800; font-size:19px; letter-spacing:-.02em; line-height:1;
+  color:#fff6e5; perspective:none;
+  text-shadow:
+    0 1px 0 #d9cbb0,
+    0 2px 0 #b3a383,
+    0 3px 0 #8a7c61,
+    0 4px 0 #615641,
+    0 5px 0 #3d3527,
+    0 8px 14px rgba(0,0,0,.6);
+}
+.logo .logo-blue{
+  color:#00e5ff;
+  text-shadow:
+    0 1px 0 #007e8c,
+    0 2px 0 #005f6b,
+    0 3px 0 #003f48,
+    0 4px 0 #00262c,
+    0 8px 14px rgba(0,0,0,.6);
+}
+.logo-mark{
+  display:inline-flex; align-items:center; justify-content:center;
+  width:30px; height:30px; flex:0 0 auto; font-size:0; line-height:0;
+  filter:drop-shadow(0 3px 0 #454c58) drop-shadow(0 8px 12px rgba(0,0,0,.65));
+}
+.logo-mark svg{ width:100%; height:100%; display:block; }
+
+/* кнопка меню: тёмный объёмный квадрат с тёплой кромкой */
+.burger{
+  display:none; align-items:center; justify-content:center;
+  width:44px; height:44px; flex:0 0 auto; padding:0;
+  border-radius:12px; cursor:pointer; color:#eef1f6; font-size:0; line-height:0;
+  border:1px solid rgba(255,255,255,.08);
+  background:linear-gradient(180deg,#2b3340 0%,#1a2029 55%,#0f1319 100%);
+  box-shadow:
+    0 4px 0 #05070a,
+    0 10px 18px rgba(0,0,0,.5),
+    0 0 0 1px rgba(255,176,46,.12),
+    inset 0 1px 0 rgba(255,255,255,.16);
+}
+.burger:active{
+  transform:translateY(3px);
+  box-shadow:0 1px 0 #05070a, 0 6px 12px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.12);
+}
+.burger-ico{ display:flex; flex-direction:column; gap:4px; width:18px; }
+.burger-ico i{ display:block; height:2px; border-radius:2px; background:linear-gradient(90deg,#fff6e5,#c6cdd9); }
+@media (max-width:1120px){ .burger{ display:inline-flex; } }
+
+/* ── Hero ──────────────────────────────────────────────────── */
+.hero{ padding:26px 0 40px; }
+.hero-inner{ position:relative; z-index:2; max-width:600px; }
+
+/* пилюля статуса */
+.hero .badge{
+  display:inline-flex; align-items:center; gap:10px;
+  padding:8px 16px 8px 10px; border-radius:999px;
+  font-size:13px; font-weight:700; color:#c6cdd9; letter-spacing:.01em;
+  background:linear-gradient(180deg,#262d3b 0%,#171c26 52%,#0d1117 100%);
+  border:1px solid rgba(255,255,255,.07);
+  box-shadow:0 4px 0 #05070a, 0 12px 22px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.15);
+  margin-bottom:22px;
+}
+.hero .badge .dot{
+  width:12px; height:12px; border-radius:50%;
+  background:radial-gradient(circle at 35% 28%, #b9ffd9 0%, #3ecf8e 45%, #167a4f 100%);
+  box-shadow:0 0 0 3px rgba(62,207,142,.14), 0 2px 4px rgba(0,0,0,.6), inset 0 -1px 1px rgba(0,0,0,.35);
+  animation:pulseDot 2.6s ease-in-out infinite;
+}
+@keyframes pulseDot{
+  0%,100%{ box-shadow:0 0 0 3px rgba(62,207,142,.14), 0 2px 4px rgba(0,0,0,.6), inset 0 -1px 1px rgba(0,0,0,.35); }
+  50%{ box-shadow:0 0 0 7px rgba(62,207,142,.06), 0 2px 4px rgba(0,0,0,.6), inset 0 -1px 1px rgba(0,0,0,.35); }
+}
+
+/* объёмный заголовок: белая часть — экструзия вниз, оранжевая — градиент */
+.hero h1{
+  font-size:clamp(30px,7.2vw,52px); font-weight:800;
+  line-height:1.06; letter-spacing:-.03em; margin-bottom:16px;
+  color:#fff6e5; transform:none;
+  text-shadow:
+    0 1px 0 #d9cbb0,
+    0 2px 0 #b3a383,
+    0 3px 0 #8a7c61,
+    0 4px 0 #615641,
+    0 5px 0 #3d3527,
+    0 7px 0 #1d1913,
+    0 12px 20px rgba(0,0,0,.65),
+    0 20px 40px rgba(0,0,0,.4);
+}
+.hero h1 .accent{
+  display:inline-block;
+  background:linear-gradient(180deg,#ffd166 0%,#ffb02e 42%,#ff7a00 100%);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  filter:
+    drop-shadow(0 1px 0 #8a3d00)
+    drop-shadow(0 1px 0 #7a3600)
+    drop-shadow(0 1px 0 #6a2f00)
+    drop-shadow(0 1px 0 #5a2800)
+    drop-shadow(0 1px 0 #4a2000)
+    drop-shadow(0 2px 0 #331700)
+    drop-shadow(0 8px 10px rgba(0,0,0,.55));
+}
+
+.hero p.lead{
+  color:#b3bac6; font-size:clamp(15px,3.4vw,17px); line-height:1.55;
+  font-weight:500; max-width:540px; margin-bottom:26px;
+}
+
+/* кнопки одна под другой на всю ширину */
+.hero-actions{ display:grid; grid-template-columns:1fr; gap:14px; max-width:540px; margin-bottom:26px; }
+.hero-actions .btn{
+  width:100%; padding:16px 18px; border-radius:16px;
+  font-size:16px; font-weight:800; letter-spacing:-.01em;
+}
+.hero-actions .btn-primary{
+  background:linear-gradient(180deg,#ffc247 0%,#ffb02e 36%,#ff8a1f 74%,#ff7a00 100%);
+  color:#2b1600; border:1px solid rgba(255,255,255,.2);
+  text-shadow:0 1px 0 rgba(255,255,255,.35);
+  box-shadow:
+    0 6px 0 #8d3e00,
+    0 16px 26px rgba(0,0,0,.55),
+    inset 0 2px 0 rgba(255,255,255,.55),
+    inset 0 -2px 0 rgba(130,55,0,.35);
+}
+.hero-actions .btn-primary:hover{
+  transform:translateY(-2px);
+  box-shadow:0 8px 0 #8d3e00, 0 20px 32px rgba(0,0,0,.6), inset 0 2px 0 rgba(255,255,255,.6), inset 0 -2px 0 rgba(130,55,0,.35);
+}
+.hero-actions .btn-primary:active{
+  transform:translateY(4px);
+  box-shadow:0 2px 0 #8d3e00, 0 8px 14px rgba(0,0,0,.5), inset 0 2px 0 rgba(255,255,255,.5);
+}
+.hero-actions .btn-ghost{
+  background:linear-gradient(180deg,#242b38 0%,#171c26 52%,#0d1117 100%);
+  color:#f2f5fa; border:1px solid rgba(255,255,255,.08);
+  box-shadow:0 6px 0 #05070a, 0 16px 26px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.15);
+}
+.hero-actions .btn-ghost:hover{ border-color:rgba(255,176,46,.35); color:#ffd58a; transform:translateY(-2px); }
+
+/* три тёмные 3D-карточки статистики в один ряд */
+.hero .stats{
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px;
+  max-width:540px; margin:0; perspective:none;
+}
+.hero .stat{
+  background:linear-gradient(180deg,#262d3b 0%,#181d28 50%,#0d1117 100%);
+  border:1px solid rgba(255,255,255,.07); border-radius:16px;
+  padding:15px 6px 13px; text-align:center; transform:none;
+  box-shadow:0 5px 0 #05070a, 0 14px 24px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.15);
+}
+.hero .stat:hover{ transform:none; }
+.hero .stat b{
+  display:block; background:none; color:#fff6e5;
+  font-size:clamp(17px,4.4vw,23px); font-weight:800; line-height:1.1;
+  letter-spacing:-.02em; margin-bottom:6px;
+  text-shadow:0 1px 0 #b3a383, 0 2px 0 #8a7c61, 0 3px 0 #4a4133, 0 6px 10px rgba(0,0,0,.55);
+}
+.hero .stat span{ display:block; color:#98a1b0; font-size:11.5px; line-height:1.3; font-weight:600; }
+
+/* ── Телефоны ─────────────────────────────────────────────── */
+@media (max-width:560px){
+  header{ padding:8px 0; }
+  .wrap.nav.hdr{ padding:8px 10px 8px 12px; border-radius:14px; gap:10px; }
+
+  .logo{ font-size:17px; gap:8px; }
+  .logo-mark{ width:26px; height:26px; }
+  .burger{ width:42px; height:42px; border-radius:11px; }
+
+  .hero{ padding:18px 0 30px; }
+  .hero h1{
+    font-size:clamp(28px,8.4vw,36px);
+    text-shadow:0 1px 0 #cdbfa4, 0 2px 0 #9a8d72, 0 3px 0 #615641, 0 5px 10px rgba(0,0,0,.6);
+  }
+  .hero h1 .accent{
+    filter:
+      drop-shadow(0 1px 0 #8a3d00)
+      drop-shadow(0 1px 0 #6a2f00)
+      drop-shadow(0 1px 0 #4a2000)
+      drop-shadow(0 5px 8px rgba(0,0,0,.5));
+  }
+  .hero p.lead{ font-size:15px; margin-bottom:20px; }
+  .hero-actions{ gap:12px; margin-bottom:20px; }
+  .hero-actions .btn{ padding:15px 14px; font-size:15px; border-radius:15px; }
+  .hero .badge{ font-size:12px; padding:7px 14px 7px 9px; margin-bottom:18px; }
+  .hero .stat{ padding:13px 4px 11px; border-radius:14px; }
+  .hero .stat b{ font-size:17px; }
+  .hero .stat span{ font-size:10.5px; }
+}
+
+@media (max-width:380px){
+  .logo{ font-size:15.5px; }
+  .logo-mark{ width:24px; height:24px; }
+  .hero h1{ font-size:26px; }
+  .hero .stat b{ font-size:15.5px; }
+  .hero .stat span{ font-size:10px; }
 }
