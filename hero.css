@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════
    «Свободное Окно» — 3D-шапка и hero: ЖЁСТКАЯ экструзия.
-   Только чёткие смещения (0px blur) и inset-канты — никакой дымки.
+   Все тени — только со смещением, blur = 0. Никакой дымки.
    Подключается ПОСЛЕ styles.css и mobile.css.
    ═══════════════════════════════════════════════════════════ */
 
@@ -46,7 +46,7 @@
   padding:26px 0 40px;
   background:#0b0e12;
 }
-/* угол: чёткий линейный градиент, текста не касается; сбрасываем размеры круга из styles.css */
+/* угол: чёткий линейный градиент, текста не касается; сбрасываем круг из styles.css */
 .hero::before{
   content:""; position:absolute; inset:0; z-index:0; pointer-events:none;
   width:auto; height:auto; border-radius:0;
@@ -78,7 +78,7 @@ header.scrolled{padding:6px 0; background:transparent; box-shadow:none}
   border:1px solid rgba(255,255,255,.07);
   box-shadow:
     0 5px 0 #05070a,
-    0 12px 18px rgba(0,0,0,.55),
+    0 10px 0 rgba(0,0,0,.35),
     inset 0 1px 0 rgba(255,255,255,.16),
     inset 0 -2px 0 rgba(0,0,0,.55);
 }
@@ -108,7 +108,7 @@ header.scrolled{padding:6px 0; background:transparent; box-shadow:none}
   display:inline-flex; align-items:center; justify-content:center;
   width:34px; height:34px; flex:0 0 auto; font-size:0; line-height:0;
   /* жёсткая тень под ножницами — без размытия */
-  filter:drop-shadow(0 2px 0 #2b313c) drop-shadow(0 4px 0 #10141a);
+  filter:drop-shadow(0 2px 0 #2b313c) drop-shadow(0 2px 0 #10141a);
 }
 .logo-mark svg{ width:100%; height:100%; display:block; }
 /* плотнее штрих ножниц, чем в разметке */
@@ -123,7 +123,7 @@ header.scrolled{padding:6px 0; background:transparent; box-shadow:none}
   background:linear-gradient(180deg,#2b3340 0%,#1a2029 55%,#0f1319 100%);
   box-shadow:
     0 4px 0 #05070a,
-    0 8px 12px rgba(0,0,0,.45),
+    0 8px 0 rgba(0,0,0,.35),
     inset 0 1px 0 rgba(255,255,255,.16);
 }
 .burger:active{
@@ -163,7 +163,7 @@ header.scrolled{padding:6px 0; background:transparent; box-shadow:none}
     0 2px 0 #b9a88c,
     0 4px 0 #6b5d47,
     0 6px 0 #2a241b,
-    0 8px 10px rgba(0,0,0,.45);
+    0 8px 0 rgba(0,0,0,.35);
 }
 .hero h1 .accent{
   display:inline-block;
@@ -173,8 +173,7 @@ header.scrolled{padding:6px 0; background:transparent; box-shadow:none}
   filter:
     drop-shadow(0 2px 0 #8a3c00)
     drop-shadow(0 2px 0 #5c2600)
-    drop-shadow(0 2px 0 #2e1300)
-    drop-shadow(0 4px 4px rgba(0,0,0,.4));
+    drop-shadow(0 2px 0 #2e1300);
 }
 
 .hero p.lead{
@@ -253,7 +252,7 @@ header.scrolled{padding:6px 0; background:transparent; box-shadow:none}
   .hero{ padding:18px 0 30px; }
   .hero h1{
     font-size:clamp(28px,8.4vw,36px);
-    text-shadow:0 2px 0 #b9a88c, 0 4px 0 #6b5d47, 0 6px 0 #2a241b, 0 7px 8px rgba(0,0,0,.4);
+    text-shadow:0 2px 0 #b9a88c, 0 4px 0 #6b5d47, 0 6px 0 #2a241b, 0 7px 0 rgba(0,0,0,.35);
   }
   .hero h1 .accent{
     filter:
