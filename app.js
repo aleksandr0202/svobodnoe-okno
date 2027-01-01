@@ -45,8 +45,17 @@
   function photoFor(m, i) {
     var own = String((m && m.photo) || PHOTOS[m && m.id] || '').trim();
     if (own) return own;
-    if (PHOTO_POOL.length) return PHOTO_POOL[i % PHOTO_POOL.length];
+    if (PHOTO_POOL.length) return PHOTO_POOL[(i || 0) % PHOTO_POOL.length];
     return '';
+  }
+
+  /* Содержимое аватарки (круг/овал): фото, если есть, иначе первая буква имени */
+  function avaHtml(m, i) {
+    var photo = photoFor(m, i === undefined ? masters.indexOf(m) : i);
+    if (photo) {
+      return '<img src="' + esc(photo) + '" alt="" loading="lazy" onerror="this.onerror=null;this.remove();">';
+    }
+    return esc(initial(m && m.name));
   }
 
   /* ── транспорт: fetch, при ошибке — JSONP ── */
@@ -98,10 +107,11 @@
     var ava = $('msel-ava'), txt = $('msel-text');
     if (!txt) return;
     if (state.masterId) {
-      ava.textContent = initial(state.masterName);
+      var m = masters.filter(function (x) { return x.id === state.masterId; })[0];
+      ava.innerHTML = m ? avaHtml(m) : esc(initial(state.masterName || 'Мастер'));
       txt.textContent = state.masterName || 'Мастер';
     } else {
-      ava.textContent = 'М';
+      ava.innerHTML = 'М';
       txt.textContent = masters.length ? '— выберите мастера —' : 'Мастера недоступны';
     }
   }
@@ -109,10 +119,10 @@
     var box = $('msel-list');
     if (!box) return;
     if (!masters.length) { box.innerHTML = '<div class="msel-empty">Пока нет активных мастеров</div>'; return; }
-    box.innerHTML = masters.map(function (m) {
+    box.innerHTML = masters.map(function (m, i) {
       var sel = m.id === state.masterId;
       return '<button type="button" class="msel-opt" role="option" aria-selected="' + (sel ? 'true' : 'false') + '" data-id="' + esc(m.id) + '">' +
-        '<span class="msel-ava" aria-hidden="true">' + esc(initial(m.name)) + '</span>' +
+        '<span class="msel-ava" aria-hidden="true">' + avaHtml(m, i) + '</span>' +
         '<span>' + esc(m.name) + '</span>' +
         (sel ? '<span class="msel-check" aria-hidden="true">✓</span>' : '') +
         '</button>';
@@ -133,7 +143,7 @@
       var spec = String(m.specialty || m.spec || 'Стрижки · укладка · уход');
       return '<article class="tm-card reveal in">' +
         '<div class="tm-top">' +
-          '<div class="tm-photo">' + pic + (photo ? '' : '') + '</div>' +
+          '<div class="tm-photo">' + pic + '</div>' +
           '<div class="tm-info">' +
             '<b class="tm-name">' + esc(m.name || 'Стилист') + '</b>' +
             '<span class="tm-role">Стилист</span>' +
@@ -219,6 +229,12 @@
       if (!d || !d.ok) throw new Error((d && d.message) || 'расписание недоступно');
       state.masterId = d.admin.id;
       state.masterName = d.admin.name;
+      /* фото и специализация могли поменяться — подтягиваем в список мастеров */
+      var hit = masters.filter(function (x) { return x.id === d.admin.id; })[0];
+      if (hit) {
+        if (d.admin.photo) hit.photo = d.admin.photo;
+        if (d.admin.specialty) hit.specialty = d.admin.specialty;
+      }
       schedule = {};
       (d.exceptions || []).forEach(function (x) { schedule[x.date] = { on: !!x.on, slots: normSlots(x.slots) }; });
       busy = {};
