@@ -5,7 +5,8 @@
   var GAS = CFG.gasUrl || '';
   /* Фото мастеров: приходит из таблицы (колонка photo листа Admins) или из config.js
      masterPhotos: { '<id мастера>': 'img/masha.jpg' }.
-     Если своего фото нет — берём по порядку из masterPhotoPool (фото-заглушки). */
+     Если своего фото нет — берём из masterPhotoPool по хешу id: у разных мастеров
+     фото разные, а при перезагрузке страницы не меняются. */
   var PHOTOS = CFG.masterPhotos || {};
   var PHOTO_POOL = CFG.masterPhotoPool || [];
 
@@ -40,22 +41,42 @@
     return s ? s.charAt(0).toUpperCase() : 'М';
   }
 
-  /* Фото мастера: своё (photo из таблицы/config), иначе — из пула по кругу.
+  /* Стабильный «случайный» выбор из пула: хеш от id (или имени) мастера.
+     Один мастер всегда получает одно и то же фото, разные мастера — разные. */
+  function hashStr(s) {
+    var h = 0, str = String(s === null || s === undefined ? '' : s);
+    for (var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+    return Math.abs(h);
+  }
+  function poolPhotoFor(m) {
+    if (!PHOTO_POOL.length) return '';
+    var key = String((m && (m.id || m.name)) || '');
+    return PHOTO_POOL[hashStr(key) % PHOTO_POOL.length];
+  }
+
+  /* Фото мастера: своё (photo из таблицы/config), иначе — из пула по хешу.
      Пустая строка — покажем букву. */
   function photoFor(m, i) {
     var own = String((m && m.photo) || PHOTOS[m && m.id] || '').trim();
     if (own) return own;
-    if (PHOTO_POOL.length) return PHOTO_POOL[(i || 0) % PHOTO_POOL.length];
-    return '';
+    return poolPhotoFor(m);
   }
+
+  /* Если фото не загрузилось — на его месте буква имени (вёрстка не ломается) */
+  window.__avaFail = function (img, letter) {
+    img.onerror = null;
+    var p = img.parentNode;
+    if (p) p.textContent = letter || 'М';
+  };
 
   /* Содержимое аватарки (круг/овал): фото, если есть, иначе первая буква имени */
   function avaHtml(m, i) {
     var photo = photoFor(m, i === undefined ? masters.indexOf(m) : i);
+    var letter = initial(m && m.name);
     if (photo) {
-      return '<img src="' + esc(photo) + '" alt="" loading="lazy" onerror="this.onerror=null;this.remove();">';
+      return '<img src="' + esc(photo) + '" alt="" loading="lazy" onerror="window.__avaFail(this,\'' + esc(letter) + '\')">';
     }
-    return esc(initial(m && m.name));
+    return esc(letter);
   }
 
   /* ── транспорт: fetch, при ошибке — JSONP ── */
@@ -138,7 +159,7 @@
       var photo = photoFor(m, i);
       var letter = esc(initial(m.name));
       var pic = photo
-        ? '<img src="' + esc(photo) + '" alt="' + esc(m.name) + '" loading="lazy" onerror="this.onerror=null;this.remove();">'
+        ? '<img src="' + esc(photo) + '" alt="' + esc(m.name) + '" loading="lazy" onerror="window.__avaFail(this,\'' + letter + '\')">'
         : letter;
       var spec = String(m.specialty || m.spec || 'Стрижки · укладка · уход');
       return '<article class="tm-card reveal in">' +
