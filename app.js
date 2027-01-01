@@ -3,6 +3,8 @@
   'use strict';
   var CFG = window.APP_CONFIG || {};
   var GAS = CFG.gasUrl || '';
+  /* Фото мастеров: можно задать в config.js как masterPhotos: { '<id мастера>': 'img/masha.jpg' } */
+  var PHOTOS = CFG.masterPhotos || {};
 
   var state = { masterId: '', masterName: '', date: '', slot: '' };
   var masters = [];
@@ -105,6 +107,32 @@
     }).join('');
   }
 
+  /* ── Топ-мастера недели (карточки из publicMasters) ── */
+  function renderTopMasters() {
+    var box = $('top-masters');
+    if (!box) return;
+    if (!masters.length) { box.innerHTML = '<div class="hint">Мастера появятся здесь, как только будут активны</div>'; return; }
+    box.innerHTML = masters.map(function (m) {
+      var photo = PHOTOS[m.id] || m.photo || '';
+      var pic = photo
+        ? '<img src="' + esc(photo) + '" alt="' + esc(m.name) + '" loading="lazy">'
+        : esc(initial(m.name));
+      var spec = m.spec || 'Стрижки · укладка';
+      return '<article class="tm-card reveal in">' +
+        '<div class="tm-top">' +
+          '<div class="tm-photo">' + pic + '</div>' +
+          '<div>' +
+            '<b class="tm-name">' + esc(m.name) + '</b>' +
+            '<span class="tm-role">Стилист</span>' +
+            '<span class="tm-spec">' + esc(spec) + '</span>' +
+            '<div class="tm-stars" aria-label="Рейтинг 5 из 5">★★★★★</div>' +
+          '</div>' +
+        '</div>' +
+        '<button type="button" class="btn btn-primary tm-book" data-id="' + esc(m.id) + '">Записаться</button>' +
+      '</article>';
+    }).join('');
+  }
+
   function pickMaster(id, byLogin) {
     mselToggle(false);
     state.masterId = id || '';
@@ -146,6 +174,19 @@
     });
   })();
 
+  /* клик «Записаться» в карточке топ-мастера: выбираем мастера и едем к форме */
+  (function bindTopMasters() {
+    var box = $('top-masters');
+    if (!box) return;
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('.tm-book');
+      if (!b) return;
+      pickMaster(b.dataset.id);
+      var bk = $('booking');
+      if (bk) bk.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  })();
+
   /* ── мастера ── */
   function loadMasters() {
     return apiGet({ action: 'publicMasters' }).then(function (d) {
@@ -153,6 +194,7 @@
       masters = d.masters || [];
       renderMasterList();
       renderMasterButton();
+      renderTopMasters();
       return masters;
     });
   }
@@ -172,6 +214,7 @@
       if (d.time) { var t = Date.parse(String(d.time)); if (!isNaN(t)) serverSkew = t - Date.now(); }
       renderMasterButton();
       renderMasterList();
+      renderTopMasters();
       renderDays();
       renderSlots();
       renderSummary();
@@ -327,11 +370,13 @@
       return loadSchedule(m, true).then(function () {
         renderMasterButton();
         renderMasterList();
+        renderTopMasters();
       }).catch(function () { /* мастер не найден — выбор вручную */ });
     }).catch(function (err) {
       masters = [];
       renderMasterList();
       renderMasterButton();
+      renderTopMasters();
       showMsg('Не удалось загрузить список мастеров: ' + err.message, 'err');
     });
     renderDays(); renderSlots(); renderSummary();
