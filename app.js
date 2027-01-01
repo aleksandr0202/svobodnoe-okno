@@ -3,8 +3,9 @@
   'use strict';
   var CFG = window.APP_CONFIG || {};
   var GAS = CFG.gasUrl || '';
-  /* Фото мастеров: можно задать в config.js как masterPhotos: { '<id мастера>': 'img/masha.jpg' }.
-     Если своего фото нет — берём по порядку из masterPhotoPool (рандомные фото-заглушки). */
+  /* Фото мастеров: приходит из таблицы (колонка photo листа Admins) или из config.js
+     masterPhotos: { '<id мастера>': 'img/masha.jpg' }.
+     Если своего фото нет — берём по порядку из masterPhotoPool (фото-заглушки). */
   var PHOTOS = CFG.masterPhotos || {};
   var PHOTO_POOL = CFG.masterPhotoPool || [];
 
@@ -37,6 +38,15 @@
   function initial(name) {
     var s = String(name || '').trim();
     return s ? s.charAt(0).toUpperCase() : 'М';
+  }
+
+  /* Фото мастера: своё (photo из таблицы/config), иначе — из пула по кругу.
+     Пустая строка — покажем букву. */
+  function photoFor(m, i) {
+    var own = String((m && m.photo) || PHOTOS[m && m.id] || '').trim();
+    if (own) return own;
+    if (PHOTO_POOL.length) return PHOTO_POOL[i % PHOTO_POOL.length];
+    return '';
   }
 
   /* ── транспорт: fetch, при ошибке — JSONP ── */
@@ -109,28 +119,28 @@
     }).join('');
   }
 
-  /* ── Топ-мастера недели: карточки с фото, лента листается вбок ── */
+  /* ── Топ-мастера недели: узкие карточки, 3 в ряд, лента листается вбок ── */
   function renderTopMasters() {
     var box = $('top-masters');
     if (!box) return;
     if (!masters.length) { box.innerHTML = '<div class="hint">Мастера появятся здесь, как только будут активны</div>'; return; }
     box.innerHTML = masters.map(function (m, i) {
-      var own = PHOTOS[m.id] || m.photo || '';
-      var photo = own || (PHOTO_POOL.length ? PHOTO_POOL[i % PHOTO_POOL.length] : '');
+      var photo = photoFor(m, i);
+      var letter = esc(initial(m.name));
       var pic = photo
-        ? '<img src="' + esc(photo) + '" alt="' + esc(m.name) + '" loading="lazy" onerror="this.style.display=\'none\';this.parentNode.textContent=\'' + esc(initial(m.name)) + '\';">'
-        : esc(initial(m.name));
-      var spec = m.spec || 'Стрижки · укладка · уход';
+        ? '<img src="' + esc(photo) + '" alt="' + esc(m.name) + '" loading="lazy" onerror="this.onerror=null;this.remove();">'
+        : letter;
+      var spec = String(m.specialty || m.spec || 'Стрижки · укладка · уход');
       return '<article class="tm-card reveal in">' +
         '<div class="tm-top">' +
-          '<div class="tm-photo">' + pic + '</div>' +
-          '<div>' +
-            '<b class="tm-name">' + esc(m.name) + '</b>' +
+          '<div class="tm-photo">' + pic + (photo ? '' : '') + '</div>' +
+          '<div class="tm-info">' +
+            '<b class="tm-name">' + esc(m.name || 'Стилист') + '</b>' +
             '<span class="tm-role">Стилист</span>' +
             '<span class="tm-spec">' + esc(spec) + '</span>' +
-            '<div class="tm-stars" aria-label="Рейтинг 5 из 5">★★★★★</div>' +
           '</div>' +
         '</div>' +
+        '<div class="tm-stars" aria-label="Рейтинг 5 из 5">★★★★★</div>' +
         '<button type="button" class="btn btn-primary tm-book" data-id="' + esc(m.id) + '">Записаться</button>' +
       '</article>';
     }).join('');
