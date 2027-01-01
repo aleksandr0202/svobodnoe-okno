@@ -5,6 +5,7 @@
   var GAS = CFG.gasUrl || '';
 
   var state = { masterId: '', masterName: '', date: '', slot: '' };
+  var masters = [];
   var schedule = {};      // date → { on, slots: [] }
   var busy = {};          // 'date|time' → true
   var daysAhead = CFG.daysAhead || 21;
@@ -15,7 +16,6 @@
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function todayIso() { var d = new Date(Date.now() + (serverSkew || 0)); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
-  function isoOf(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
   function addDays(iso, n) { var p = iso.split('-'); var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)); return d.toISOString().slice(0, 10); }
   function normSlots(a) {
     var out = [];
@@ -29,6 +29,10 @@
     });
     out.sort();
     return out;
+  }
+  function initial(name) {
+    var s = String(name || '').trim();
+    return s ? s.charAt(0).toUpperCase() : '✂';
   }
 
   /* ── транспорт: fetch, при ошибке — JSONP ── */
@@ -68,15 +72,88 @@
     m.textContent = text;
   }
 
+  /* ── 3D-выбор мастера ── */
+  function mselOpen() { var w = $('msel'); return w && w.classList.contains('open'); }
+  function mselToggle(on) {
+    var w = $('msel'), b = $('msel-btn');
+    var want = on === undefined ? !mselOpen() : !!on;
+    w.classList.toggle('open', want);
+    b.setAttribute('aria-expanded', want ? 'true' : 'false');
+  }
+  function renderMasterButton() {
+    var ava = $('msel-ava'), txt = $('msel-text');
+    if (!txt) return;
+    if (state.masterId) {
+      ava.textContent = initial(state.masterName);
+      txt.textContent = state.masterName || 'Мастер';
+    } else {
+      ava.textContent = '✂';
+      txt.textContent = masters.length ? '— выберите мастера —' : 'Мастера недоступны';
+    }
+  }
+  function renderMasterList() {
+    var box = $('msel-list');
+    if (!box) return;
+    if (!masters.length) { box.innerHTML = '<div class="msel-empty">Пока нет активных мастеров</div>'; return; }
+    box.innerHTML = masters.map(function (m) {
+      var sel = m.id === state.masterId;
+      return '<button type="button" class="msel-opt" role="option" aria-selected="' + (sel ? 'true' : 'false') + '" data-id="' + esc(m.id) + '">' +
+        '<span class="msel-ava" aria-hidden="true">' + esc(initial(m.name)) + '</span>' +
+        '<span>' + esc(m.name) + '</span>' +
+        (sel ? '<span class="msel-check" aria-hidden="true">✓</span>' : '') +
+        '</button>';
+    }).join('');
+  }
+
+  function pickMaster(id, byLogin) {
+    mselToggle(false);
+    state.masterId = id || '';
+    state.masterName = (masters.filter(function (m) { return m.id === id; })[0] || {}).name || '';
+    state.date = ''; state.slot = ''; schedule = {}; busy = {};
+    showMsg('');
+    renderMasterButton();
+    renderMasterList();
+    renderDays(); renderSlots(); renderSummary(); updateBadge();
+    if (!state.masterId) return;
+    loadSchedule(byLogin || state.masterId, !!byLogin).catch(function (err) {
+      showMsg('Не удалось загрузить расписание: ' + err.message, 'err');
+    });
+  }
+
+  (function bindMsel() {
+    var w = $('msel'), btn = $('msel-btn'), list = $('msel-list');
+    if (!w || !btn) return;
+    btn.addEventListener('click', function (e) { e.stopPropagation(); mselToggle(); });
+    list.addEventListener('click', function (e) {
+      var o = e.target.closest('.msel-opt');
+      if (!o) return;
+      pickMaster(o.dataset.id);
+    });
+    document.addEventListener('click', function (e) {
+      if (mselOpen() && !w.contains(e.target)) mselToggle(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (!mselOpen()) return;
+      if (e.key === 'Escape') { mselToggle(false); btn.focus(); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        var nodes = Array.prototype.slice.call(list.querySelectorAll('.msel-opt'));
+        if (!nodes.length) return;
+        e.preventDefault();
+        var idx = nodes.indexOf(document.activeElement);
+        var next = e.key === 'ArrowDown' ? Math.min(nodes.length - 1, idx + 1) : Math.max(0, idx <= 0 ? 0 : idx - 1);
+        nodes[next].focus();
+      }
+    });
+  })();
+
   /* ── мастера ── */
   function loadMasters() {
     return apiGet({ action: 'publicMasters' }).then(function (d) {
       if (!d || !d.ok) throw new Error((d && d.message) || 'список мастеров недоступен');
-      var sel = $('bk-master');
-      var list = d.masters || [];
-      sel.innerHTML = '<option value="">— выберите мастера —</option>' +
-        list.map(function (m) { return '<option value="' + esc(m.id) + '">' + esc(m.name) + '</option>'; }).join('');
-      return list;
+      masters = d.masters || [];
+      renderMasterList();
+      renderMasterButton();
+      return masters;
     });
   }
 
@@ -93,20 +170,14 @@
       (d.busy || []).forEach(function (b) { busy[b.date + '|' + normSlots([b.time])[0]] = true; });
       if (d.daysAhead) daysAhead = d.daysAhead;
       if (d.time) { var t = Date.parse(String(d.time)); if (!isNaN(t)) serverSkew = t - Date.now(); }
+      renderMasterButton();
+      renderMasterList();
       renderDays();
       renderSlots();
       renderSummary();
       updateBadge();
     });
   }
-
-  $('bk-master').addEventListener('change', function () {
-    var id = this.value;
-    state.date = ''; state.slot = ''; schedule = {}; busy = {};
-    showMsg('');
-    if (!id) { renderDays(); renderSlots(); renderSummary(); return; }
-    loadSchedule(id, false).catch(function (err) { showMsg('Не удалось загрузить расписание: ' + err.message, 'err'); });
-  });
 
   /* ── дни ── */
   function renderDays() {
@@ -248,15 +319,19 @@
   /* ── старт ── */
   (function boot() {
     var m = new URLSearchParams(location.search).get('m');
-    loadMasters().then(function () {
-      if (m) {
-        return loadSchedule(m, true).then(function () {
-          var sel = $('bk-master');
-          if (sel && state.masterId) sel.value = state.masterId;
-        }).catch(function () { /* мастер не найден — остаётся выбор вручную */ });
-      }
+    loadMasters().then(function (list) {
+      if (!m) return;
+      var hit = (list || []).filter(function (x) { return String(x.id) === m || String(x.name).toLowerCase() === m.toLowerCase(); })[0];
+      if (hit) return pickMaster(hit.id);
+      /* ?m=<login> — ищем по логину через publicSchedule */
+      return loadSchedule(m, true).then(function () {
+        renderMasterButton();
+        renderMasterList();
+      }).catch(function () { /* мастер не найден — выбор вручную */ });
     }).catch(function (err) {
-      $('bk-master').innerHTML = '<option value="">Мастера недоступны</option>';
+      masters = [];
+      renderMasterList();
+      renderMasterButton();
       showMsg('Не удалось загрузить список мастеров: ' + err.message, 'err');
     });
     renderDays(); renderSlots(); renderSummary();
