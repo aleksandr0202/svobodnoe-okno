@@ -10,6 +10,9 @@
  *   без токена: ping, publicMasters, publicSchedule, publicBook, login, logout,
  *               lookup, cancelByClient, rescheduleByClient (по коду + телефону)
  *   с токеном:  admin, saveExceptions, cancelBooking, restoreBooking, addAdmin, updateAdmin
+ *
+ * Фото и специализация мастера: колонки photo и specialty листа Admins.
+ * photo — ссылка http(s) или data:image/...;base64 (сжатая картинка из админки).
  */
 
 /* ═══════════════════ НАСТРОЙКИ ═══════════════════ */
@@ -31,7 +34,7 @@ const SH_BOOKINGS = 'Bookings';
 const SH_EXCEPTIONS = 'Exceptions';
 const SH_AUDIT = 'Audit';
 
-const H_ADMINS = ['id', 'login', 'pin_hash', 'salt', 'name', 'role', 'active', 'created_at'];
+const H_ADMINS = ['id', 'login', 'pin_hash', 'salt', 'name', 'role', 'active', 'created_at', 'photo', 'specialty'];
 const H_SESSIONS = ['token', 'admin_id', 'expires_at', 'created_at'];
 const H_BOOKINGS = ['id', 'admin_id', 'date', 'time', 'name', 'contact', 'comment', 'status', 'created_at'];
 const H_EXCEPTIONS = ['admin_id', 'date', 'on', 'slots', 'note'];
@@ -92,6 +95,32 @@ function out_(obj, callback) {
       .setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
   return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ═══════════════════ ФОТО И СПЕЦИАЛИЗАЦИЯ МАСТЕРА ═══════════════════ */
+
+/* Приводит значение photo к безопасному виду.
+   Разрешено: пусто, http(s)-ссылка, data:image/(jpeg|jpg|png|webp);base64 (до 48000 знаков),
+   относительный путь img/... (на случай, если фото лежит в репозитории). */
+function normPhoto_(v) {
+  const s = String(v === null || v === undefined ? '' : v).trim();
+  if (!s) return '';
+  if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(s)) {
+    return s.length <= 48000 ? s : '';
+  }
+  if (/^https?:\/\//i.test(s)) {
+    /* ссылка на Google Диск: /file/d/<ID>/view → прямая картинка-превью */
+    const m = s.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?[^#]*id=)([A-Za-z0-9_-]{20,})/);
+    if (m) return 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w400';
+    return s.slice(0, 500);
+  }
+  if (/^(img|assets|images|photo|photos)\//i.test(s)) return s.slice(0, 300);
+  if (/^[A-Za-z0-9_.-]+\.(jpg|jpeg|png|webp)$/i.test(s)) return s.slice(0, 300);
+  return '';
+}
+
+function normSpecialty_(v) {
+  return clean_(v).slice(0, 60);
 }
 
 /* ═══════════════════ ТАБЛИЦА ═══════════════════ */
@@ -182,6 +211,8 @@ function ensureSchema_() {
   /* в старых таблицах могли быть колонки master/service/price — они просто игнорируются */
   ensureColumns_(sheet_(SH_BOOKINGS, H_BOOKINGS), ['admin_id', 'telegram', 'tgchat', 'reminded']);
   ensureColumns_(sheet_(SH_EXCEPTIONS, H_EXCEPTIONS), ['admin_id']);
+  /* фото и специализация мастера — новые колонки листа Admins */
+  ensureColumns_(sheet_(SH_ADMINS, H_ADMINS), ['photo', 'specialty']);
 }
 
 function setupOwnerWithPin(pin) {
@@ -247,7 +278,7 @@ function migrate() {
 }
 
 /* ═══════════════════ АДМИНЫ ═══════════════════ */
-function adminsTable_() { return table_(SH_ADMINS, H_ADMINS); }
+function adminsTable_() { return table_(SH_ADMINS, H_ADMINS, ['photo', 'specialty']); }
 
 function adminFromRow_(h, r) {
   const o = obj_(h, r);
@@ -261,7 +292,9 @@ function adminFromRow_(h, r) {
     name: String(o.name || '').trim(),
     role: String(o.role || ROLE_ADMIN).trim().toLowerCase() === ROLE_OWNER ? ROLE_OWNER : ROLE_ADMIN,
     active: active,
-    created_at: o.created_at instanceof Date ? o.created_at.toISOString() : String(o.created_at || '')
+    created_at: o.created_at instanceof Date ? o.created_at.toISOString() : String(o.created_at || ''),
+    photo: normPhoto_(o.photo),
+    specialty: normSpecialty_(o.specialty)
   };
 }
 
@@ -280,9 +313,9 @@ function findAdminByLogin_(login) {
   if (!s) return null;
   return readAdmins_().filter(function (a) { return a.login === s; })[0] || null;
 }
-/* В публичные ответы не попадают pin_hash, salt, login */
+/* В публичные ответы не попадают pin_hash, salt, login; фото и специализация — попадают */
 function publicAdmin_(a) {
-  return { id: a.id, name: a.name, role: a.role, active: a.active };
+  return { id: a.id, name: a.name, role: a.role, active: a.active, photo: a.photo || '', specialty: a.specialty || '' };
 }
 
 /* ═══════════════════ PIN И ТОКЕНЫ ═══════════════════ */
@@ -405,7 +438,7 @@ function logout_(p) {
 function publicMasters_() {
   const list = readAdmins_()
     .filter(function (a) { return a.active; })
-    .map(function (a) { return { id: a.id, name: a.name }; });
+    .map(function (a) { return { id: a.id, name: a.name, photo: a.photo || '', specialty: a.specialty || '' }; });
   return { ok: true, masters: list };
 }
 
@@ -507,7 +540,7 @@ function publicSchedule_(p) {
     .map(function (b) { return { date: b.date, time: b.time }; });
   return {
     ok: true,
-    admin: { id: a.id, name: a.name },
+    admin: { id: a.id, name: a.name, photo: a.photo || '', specialty: a.specialty || '' },
     exceptions: exc,
     busy: busy,
     daysAhead: SETTINGS.DAYS_AHEAD,
@@ -653,7 +686,9 @@ function handleAdmin_(s, p) {
     const want = String(p.admin_id || '').trim();
     bookings = want ? allB.filter(function (b) { return b.admin_id === want; }) : allB;
     exceptions = want ? allE.filter(function (e) { return e.admin_id === want; }) : allE;
-    adminsOut = allA.map(function (a) { return { id: a.id, name: a.name, role: a.role, login: a.login, active: a.active }; });
+    adminsOut = allA.map(function (a) {
+      return { id: a.id, name: a.name, role: a.role, login: a.login, active: a.active, photo: a.photo || '', specialty: a.specialty || '' };
+    });
   } else {
     bookings = allB.filter(function (b) { return b.admin_id === s.adminId; });
     exceptions = allE.filter(function (e) { return e.admin_id === s.adminId; });
@@ -766,8 +801,13 @@ function addAdmin_(s, p) {
   const login = String(p.login || '').trim().toLowerCase();
   const pin = String(p.pin || '').trim();
   const name = clean_(p.name).slice(0, 60) || ('Мастер ' + login);
+  const specialty = normSpecialty_(p.specialty);
+  const photo = normPhoto_(p.photo);
   if (!/^[a-z0-9_.-]{3,32}$/.test(login)) return { ok: false, error: 'VALIDATION', message: 'Логин: 3–32 символа, латиница, цифры, точка, дефис' };
   if (pin.length < SETTINGS.PIN_MIN_LEN) return { ok: false, error: 'VALIDATION', message: 'PIN не короче ' + SETTINGS.PIN_MIN_LEN + ' символов' };
+  if (p.photo !== undefined && String(p.photo).trim() !== '' && !photo) {
+    return { ok: false, error: 'VALIDATION', message: 'Фото: нужна ссылка http(s) или картинка из админки (data:image/...;base64)' };
+  }
 
   const t = adminsTable_();
   const exists = t.rows.some(function (r) { return String(obj_(t.header, r).login || '').trim().toLowerCase() === login; });
@@ -775,9 +815,12 @@ function addAdmin_(s, p) {
 
   const id = 'a' + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
   const salt = newSalt_();
-  appendByHeader_(t.sh, t.header, { id: id, login: login, pin_hash: hashPin_(pin, salt), salt: salt, name: name, role: ROLE_ADMIN, active: 1, created_at: new Date() });
+  appendByHeader_(t.sh, t.header, {
+    id: id, login: login, pin_hash: hashPin_(pin, salt), salt: salt, name: name,
+    role: ROLE_ADMIN, active: 1, created_at: new Date(), photo: photo, specialty: specialty
+  });
   audit_(s.adminId, 'addAdmin', id, login);
-  return { ok: true, admin: { id: id, login: login, name: name, role: ROLE_ADMIN, active: true } };
+  return { ok: true, admin: { id: id, login: login, name: name, role: ROLE_ADMIN, active: true, photo: photo, specialty: specialty } };
 }
 
 function updateAdmin_(s, p) {
@@ -799,6 +842,28 @@ function updateAdmin_(s, p) {
 
   let pinChanged = false;
   if (p.name !== undefined) t.sh.getRange(rowNum, hdr.indexOf('name') + 1).setValue(clean_(p.name).slice(0, 60));
+
+  /* специализация (пустая строка — очистить) */
+  if (p.specialty !== undefined) {
+    const iSpec = hdr.indexOf('specialty');
+    if (iSpec >= 0) t.sh.getRange(rowNum, iSpec + 1).setValue(normSpecialty_(p.specialty));
+  }
+
+  /* фото: пустая строка — сбросить; иначе нормализуем и сохраняем */
+  if (p.photo !== undefined) {
+    const rawPhoto = String(p.photo === null ? '' : p.photo).trim();
+    const photo = rawPhoto ? normPhoto_(rawPhoto) : '';
+    if (rawPhoto && !photo) {
+      return { ok: false, error: 'VALIDATION', message: 'Фото: нужна ссылка http(s) или картинка из админки (data:image/...;base64)' };
+    }
+    const iPhoto = hdr.indexOf('photo');
+    if (iPhoto >= 0) {
+      const cell = t.sh.getRange(rowNum, iPhoto + 1);
+      cell.setNumberFormat('@');
+      cell.setValue(photo);
+    }
+  }
+
   if (p.active !== undefined) t.sh.getRange(rowNum, hdr.indexOf('active') + 1).setValue(p.active ? 1 : 0);
   if (p.pin !== undefined && String(p.pin).trim() !== '') {
     const pin = String(p.pin).trim();
@@ -905,7 +970,10 @@ function testSetup() {
   Logger.log('Сохранённый ID: ' + getSpreadsheetId());
   const admins = readAdmins_();
   Logger.log('Админов: ' + admins.length);
-  admins.forEach(function (a) { Logger.log('  ' + a.id + ' · ' + a.login + ' · ' + a.name + ' · ' + a.role + ' · active=' + a.active); });
+  admins.forEach(function (a) {
+    Logger.log('  ' + a.id + ' · ' + a.login + ' · ' + a.name + ' · ' + a.role + ' · active=' + a.active +
+      ' · specialty=' + (a.specialty || '—') + ' · photo=' + (a.photo ? 'есть (' + a.photo.slice(0, 32) + '…)' : 'нет'));
+  });
   const b = readBookings_();
   Logger.log('Записей: ' + b.length + ', без admin_id: ' + b.filter(function (x) { return !x.admin_id; }).length);
   const e = readExceptions_();
