@@ -46,10 +46,11 @@
   padding:26px 0 40px;
   background:#0b0e12;
 }
-/* угол: чёткий линейный градиент, текста не касается */
+/* угол: чёткий линейный градиент, текста не касается; сбрасываем размеры круга из styles.css */
 .hero::before{
   content:""; position:absolute; inset:0; z-index:0; pointer-events:none;
-  background:linear-gradient(215deg, rgba(255,150,40,.14) 0%, rgba(255,150,40,.05) 18%, rgba(255,150,40,0) 36%);
+  width:auto; height:auto; border-radius:0;
+  background:linear-gradient(215deg, rgba(255,150,40,.16) 0%, rgba(255,150,40,.06) 18%, rgba(255,150,40,0) 36%);
 }
 .hero::after{ content:none; }
 
@@ -233,6 +234,7 @@ header.scrolled{padding:6px 0; background:transparent; box-shadow:none}
 .hero .stat:hover{ transform:none; }
 .hero .stat b{
   display:block; background:none; color:#fff7e8; white-space:nowrap;
+  -webkit-text-fill-color:#fff7e8;
   font-size:clamp(14px,3.6vw,21px); font-weight:800; line-height:1.1;
   letter-spacing:-.03em; margin-bottom:6px;
   text-shadow:0 1px 0 #8a7d68, 0 2px 0 #4a4133, 0 3px 0 #1c1811;
