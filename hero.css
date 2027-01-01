@@ -55,7 +55,7 @@
   50%    { transform: rotate(4deg); }
 }
 @keyframes snipB{
-  0%,100%{ transform: rotate(5deg); }
+  0%,100%{ transform: rotate(5px); }
   50%    { transform: rotate(-4deg); }
 }
 @keyframes sparkPulse{
@@ -77,15 +77,16 @@
   .bg-grid::before{ background-size:60px 60px; }
 }
 @media (max-width:900px){
-  /* mobile.css отключает .bg-grid — возвращаем сетку на планшетах и телефонах */
+  /* mobile.css отключает .bg-grid — возвращаем сетку только на планшетах */
   .bg-grid{ display:block !important; perspective:520px; perspective-origin:50% 40%; }
   .bg-grid::before{ background-size:50px 50px; }
 }
 @media (max-width:560px){
   .shears{ width:230px; height:230px; margin:-125px 0 0 -115px; }
   .logo-mark{ width:20px; height:20px; }
-  .bg-grid{ perspective:460px; height:100vh; }
-  .bg-grid::before{ background-size:42px 42px; }
+  /* На телефоне фон под кнопками ровный, без клетки: сетка-пол убирается
+     после блока «Смотреть прайс» и ниже. Сцена с ножницами остаётся. */
+  .bg-grid{ display:none !important; }
 }
 @media (prefers-reduced-motion:reduce){
   .shears, .shears .blade-a, .shears .blade-b, .shears .spark{ animation:none !important; }
