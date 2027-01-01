@@ -3,8 +3,10 @@
   'use strict';
   var CFG = window.APP_CONFIG || {};
   var GAS = CFG.gasUrl || '';
-  /* Фото мастеров: можно задать в config.js как masterPhotos: { '<id мастера>': 'img/masha.jpg' } */
+  /* Фото мастеров: можно задать в config.js как masterPhotos: { '<id мастера>': 'img/masha.jpg' }.
+     Если своего фото нет — берём по порядку из masterPhotoPool (рандомные фото-заглушки). */
   var PHOTOS = CFG.masterPhotos || {};
+  var PHOTO_POOL = CFG.masterPhotoPool || [];
 
   var state = { masterId: '', masterName: '', date: '', slot: '' };
   var masters = [];
@@ -34,7 +36,7 @@
   }
   function initial(name) {
     var s = String(name || '').trim();
-    return s ? s.charAt(0).toUpperCase() : '✂';
+    return s ? s.charAt(0).toUpperCase() : 'М';
   }
 
   /* ── транспорт: fetch, при ошибке — JSONP ── */
@@ -89,7 +91,7 @@
       ava.textContent = initial(state.masterName);
       txt.textContent = state.masterName || 'Мастер';
     } else {
-      ava.textContent = '✂';
+      ava.textContent = 'М';
       txt.textContent = masters.length ? '— выберите мастера —' : 'Мастера недоступны';
     }
   }
@@ -107,17 +109,18 @@
     }).join('');
   }
 
-  /* ── Топ-мастера недели (карточки из publicMasters) ── */
+  /* ── Топ-мастера недели: карточки с фото, лента листается вбок ── */
   function renderTopMasters() {
     var box = $('top-masters');
     if (!box) return;
     if (!masters.length) { box.innerHTML = '<div class="hint">Мастера появятся здесь, как только будут активны</div>'; return; }
-    box.innerHTML = masters.map(function (m) {
-      var photo = PHOTOS[m.id] || m.photo || '';
+    box.innerHTML = masters.map(function (m, i) {
+      var own = PHOTOS[m.id] || m.photo || '';
+      var photo = own || (PHOTO_POOL.length ? PHOTO_POOL[i % PHOTO_POOL.length] : '');
       var pic = photo
-        ? '<img src="' + esc(photo) + '" alt="' + esc(m.name) + '" loading="lazy">'
+        ? '<img src="' + esc(photo) + '" alt="' + esc(m.name) + '" loading="lazy" onerror="this.style.display=\'none\';this.parentNode.textContent=\'' + esc(initial(m.name)) + '\';">'
         : esc(initial(m.name));
-      var spec = m.spec || 'Стрижки · укладка';
+      var spec = m.spec || 'Стрижки · укладка · уход';
       return '<article class="tm-card reveal in">' +
         '<div class="tm-top">' +
           '<div class="tm-photo">' + pic + '</div>' +
