@@ -1,10 +1,10 @@
 /* ═══════════════════════════════════════════════════════════
-   «Свободное Окно» — 3D-шапка и hero в стиле claymorphism.
-   Фон: перспективный пол + тёплое свечение справа сверху.
+   «Свободное Окно» — 3D-шапка и hero: ЖЁСТКАЯ экструзия.
+   Только чёткие смещения (0px blur) и inset-канты — никакой дымки.
    Подключается ПОСЛЕ styles.css и mobile.css.
    ═══════════════════════════════════════════════════════════ */
 
-/* ── Фон: перспективный пол главного экрана ─────────────────── */
+/* ── Фон: перспективный пол (тонкие чёткие линии) ───────────── */
 .bg-grid{
   position:absolute; left:0; right:0; top:0; bottom:auto;
   height:100vh; height:100svh;
@@ -15,13 +15,13 @@
   content:""; position:absolute; left:-60%; right:-60%; top:-75%; bottom:auto; height:210%;
   transform:rotateX(65deg); transform-origin:50% 100%;
   background-image:
-    linear-gradient(to bottom,rgba(255,176,46,.32) 0,rgba(255,176,46,.32) 2px,transparent 2px),
-    linear-gradient(to right,rgba(255,176,46,.32) 0,rgba(255,176,46,.32) 2px,transparent 2px);
+    linear-gradient(to bottom,rgba(255,166,44,.20) 0,rgba(255,166,44,.20) 1px,transparent 1px),
+    linear-gradient(to right,rgba(255,166,44,.20) 0,rgba(255,166,44,.20) 1px,transparent 1px);
   background-size:72px 72px; background-position:0 0;
   animation:none;
   -webkit-backface-visibility:hidden; backface-visibility:hidden;
-  -webkit-mask-image:linear-gradient(to top,#000 0 34%,rgba(0,0,0,.55) 62%,transparent 92%);
-  mask-image:linear-gradient(to top,#000 0 34%,rgba(0,0,0,.55) 62%,transparent 92%);
+  -webkit-mask-image:linear-gradient(to top,#000 0 30%,rgba(0,0,0,.5) 58%,transparent 86%);
+  mask-image:linear-gradient(to top,#000 0 30%,rgba(0,0,0,.5) 58%,transparent 86%);
 }
 @media (max-width:1120px){
   .bg-grid{ perspective:560px; }
@@ -34,25 +34,26 @@
 @media (max-width:560px){
   .bg-grid{
     height:520px !important;
-    -webkit-mask-image:linear-gradient(to bottom,#000 0,#000 62%,rgba(0,0,0,.55) 82%,transparent 100%);
-    mask-image:linear-gradient(to bottom,#000 0,#000 62%,rgba(0,0,0,.55) 82%,transparent 100%);
+    -webkit-mask-image:linear-gradient(to bottom,#000 0,#000 60%,rgba(0,0,0,.5) 80%,transparent 100%);
+    mask-image:linear-gradient(to bottom,#000 0,#000 60%,rgba(0,0,0,.5) 80%,transparent 100%);
   }
   .bg-grid::before{ background-size:42px 42px; }
 }
 
-/* ── Тёплое свечение справа сверху и холодная подсветка снизу ── */
+/* ── Фон hero: почти чёрный, тёплый свет — только в углу ─────── */
+.hero{
+  position:relative;
+  padding:26px 0 40px;
+  background:#0b0e12;
+}
+/* угол: чёткий линейный градиент, текста не касается */
 .hero::before{
-  content:""; position:absolute; width:760px; height:760px; border-radius:50%;
-  top:-360px; right:-240px; z-index:0; pointer-events:none;
-  background:radial-gradient(circle at 55% 45%, rgba(255,150,40,.24) 0%, rgba(255,120,20,.10) 40%, rgba(255,120,20,0) 70%);
+  content:""; position:absolute; inset:0; z-index:0; pointer-events:none;
+  background:linear-gradient(215deg, rgba(255,150,40,.14) 0%, rgba(255,150,40,.05) 18%, rgba(255,150,40,0) 36%);
 }
-.hero::after{
-  content:""; position:absolute; width:520px; height:520px; border-radius:50%;
-  bottom:-260px; left:-200px; z-index:0; pointer-events:none;
-  background:radial-gradient(circle, rgba(0,229,255,.08), rgba(0,229,255,0) 65%);
-}
+.hero::after{ content:none; }
 
-/* ── Шапка: тёмная 3D-плашка со скруглением ─────────────────── */
+/* ── Шапка: тёмная 3D-плашка ───────────────────────────────── */
 header{
   position:sticky; top:0; z-index:50;
   padding:10px 0;
@@ -72,121 +73,111 @@ header.scrolled{padding:6px 0; background:transparent; box-shadow:none}
   display:flex; align-items:center; justify-content:space-between; gap:14px;
   padding:9px 12px 9px 14px;
   border-radius:16px;
-  background:linear-gradient(180deg,#262d3b 0%,#181d28 48%,#0e1218 100%);
+  background:linear-gradient(180deg,#232a36 0%,#161b25 48%,#0d1117 100%);
   border:1px solid rgba(255,255,255,.07);
   box-shadow:
-    0 6px 0 #05070a,
-    0 16px 30px rgba(0,0,0,.6),
-    inset 0 1px 0 rgba(255,255,255,.15),
-    inset 0 -2px 0 rgba(0,0,0,.5);
+    0 5px 0 #05070a,
+    0 12px 18px rgba(0,0,0,.55),
+    inset 0 1px 0 rgba(255,255,255,.16),
+    inset 0 -2px 0 rgba(0,0,0,.55);
 }
 
-/* логотип: серебристые ножницы + объёмный текст */
+/* логотип: плотный кремово-белый + голубое «Окно», чёткая экструзия */
 .logo{
   display:flex; align-items:center; gap:10px; flex:0 0 auto;
   font-weight:800; font-size:19px; letter-spacing:-.02em; line-height:1;
-  color:#fff6e5; perspective:none;
+  color:#fff6e3;
   text-shadow:
-    0 1px 0 #d9cbb0,
-    0 2px 0 #b3a383,
-    0 3px 0 #8a7c61,
-    0 4px 0 #615641,
-    0 5px 0 #3d3527,
-    0 8px 14px rgba(0,0,0,.6);
+    0 1px 0 #c9bca2,
+    0 2px 0 #9d9077,
+    0 3px 0 #6e634e,
+    0 4px 0 #40382a,
+    0 5px 0 #1c1811;
 }
 .logo .logo-blue{
   color:#00e5ff;
   text-shadow:
-    0 1px 0 #007e8c,
-    0 2px 0 #005f6b,
-    0 3px 0 #003f48,
-    0 4px 0 #00262c,
-    0 8px 14px rgba(0,0,0,.6);
+    0 1px 0 #00a3b8,
+    0 2px 0 #00808f,
+    0 3px 0 #005e69,
+    0 4px 0 #003d45,
+    0 5px 0 #001f24;
 }
 .logo-mark{
   display:inline-flex; align-items:center; justify-content:center;
-  width:30px; height:30px; flex:0 0 auto; font-size:0; line-height:0;
-  filter:drop-shadow(0 3px 0 #454c58) drop-shadow(0 8px 12px rgba(0,0,0,.65));
+  width:34px; height:34px; flex:0 0 auto; font-size:0; line-height:0;
+  /* жёсткая тень под ножницами — без размытия */
+  filter:drop-shadow(0 2px 0 #2b313c) drop-shadow(0 4px 0 #10141a);
 }
 .logo-mark svg{ width:100%; height:100%; display:block; }
+/* плотнее штрих ножниц, чем в разметке */
+.logo-mark svg g{ stroke-width:3; }
 
-/* кнопка меню: тёмный объёмный квадрат с тёплой кромкой */
+/* бургер: тёмный объёмный квадрат с золотистой кромкой */
 .burger{
   display:none; align-items:center; justify-content:center;
   width:44px; height:44px; flex:0 0 auto; padding:0;
   border-radius:12px; cursor:pointer; color:#eef1f6; font-size:0; line-height:0;
-  border:1px solid rgba(255,255,255,.08);
+  border:1px solid rgba(255,176,46,.18);
   background:linear-gradient(180deg,#2b3340 0%,#1a2029 55%,#0f1319 100%);
   box-shadow:
     0 4px 0 #05070a,
-    0 10px 18px rgba(0,0,0,.5),
-    0 0 0 1px rgba(255,176,46,.12),
+    0 8px 12px rgba(0,0,0,.45),
     inset 0 1px 0 rgba(255,255,255,.16);
 }
 .burger:active{
   transform:translateY(3px);
-  box-shadow:0 1px 0 #05070a, 0 6px 12px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.12);
+  box-shadow:0 1px 0 #05070a, inset 0 1px 0 rgba(255,255,255,.12);
 }
 .burger-ico{ display:flex; flex-direction:column; gap:4px; width:18px; }
-.burger-ico i{ display:block; height:2px; border-radius:2px; background:linear-gradient(90deg,#fff6e5,#c6cdd9); }
+.burger-ico i{ display:block; height:2px; border-radius:2px; background:linear-gradient(90deg,#fff6e3,#c6cdd9); }
 @media (max-width:1120px){ .burger{ display:inline-flex; } }
 
 /* ── Hero ──────────────────────────────────────────────────── */
-.hero{ padding:26px 0 40px; }
 .hero-inner{ position:relative; z-index:2; max-width:600px; }
 
-/* пилюля статуса */
+/* пилюля статуса: чёткая капсула, яркая точка без свечения */
 .hero .badge{
   display:inline-flex; align-items:center; gap:10px;
   padding:8px 16px 8px 10px; border-radius:999px;
-  font-size:13px; font-weight:700; color:#c6cdd9; letter-spacing:.01em;
-  background:linear-gradient(180deg,#262d3b 0%,#171c26 52%,#0d1117 100%);
-  border:1px solid rgba(255,255,255,.07);
-  box-shadow:0 4px 0 #05070a, 0 12px 22px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.15);
+  font-size:13px; font-weight:700; color:#d7dde8; letter-spacing:.01em;
+  background:linear-gradient(180deg,#232a36 0%,#171c26 52%,#0d1117 100%);
+  border:1px solid rgba(255,255,255,.08);
+  box-shadow:0 3px 0 #05070a, inset 0 1px 0 rgba(255,255,255,.16);
   margin-bottom:22px;
 }
 .hero .badge .dot{
   width:12px; height:12px; border-radius:50%;
-  background:radial-gradient(circle at 35% 28%, #b9ffd9 0%, #3ecf8e 45%, #167a4f 100%);
-  box-shadow:0 0 0 3px rgba(62,207,142,.14), 0 2px 4px rgba(0,0,0,.6), inset 0 -1px 1px rgba(0,0,0,.35);
-  animation:pulseDot 2.6s ease-in-out infinite;
-}
-@keyframes pulseDot{
-  0%,100%{ box-shadow:0 0 0 3px rgba(62,207,142,.14), 0 2px 4px rgba(0,0,0,.6), inset 0 -1px 1px rgba(0,0,0,.35); }
-  50%{ box-shadow:0 0 0 7px rgba(62,207,142,.06), 0 2px 4px rgba(0,0,0,.6), inset 0 -1px 1px rgba(0,0,0,.35); }
+  background:radial-gradient(circle at 35% 28%, #9dffd2 0 22%, #2ee59d 23% 100%);
+  box-shadow:0 0 0 2px #0b2a1e, inset 0 -1px 0 rgba(0,0,0,.35);
+  animation:none;
 }
 
-/* объёмный заголовок: белая часть — экструзия вниз, оранжевая — градиент */
+/* H1: белая часть + оранжевая — обе с ЖЁСТКОЙ экструзией вниз */
 .hero h1{
   font-size:clamp(30px,7.2vw,52px); font-weight:800;
-  line-height:1.06; letter-spacing:-.03em; margin-bottom:16px;
-  color:#fff6e5; transform:none;
+  line-height:1.08; letter-spacing:-.035em; margin-bottom:16px;
+  color:#fff7e8; transform:none;
   text-shadow:
-    0 1px 0 #d9cbb0,
-    0 2px 0 #b3a383,
-    0 3px 0 #8a7c61,
-    0 4px 0 #615641,
-    0 5px 0 #3d3527,
-    0 7px 0 #1d1913,
-    0 12px 20px rgba(0,0,0,.65),
-    0 20px 40px rgba(0,0,0,.4);
+    0 2px 0 #b9a88c,
+    0 4px 0 #6b5d47,
+    0 6px 0 #2a241b,
+    0 8px 10px rgba(0,0,0,.45);
 }
 .hero h1 .accent{
   display:inline-block;
-  background:linear-gradient(180deg,#ffd166 0%,#ffb02e 42%,#ff7a00 100%);
+  background:linear-gradient(180deg,#ffc247 0%,#ffb02e 42%,#ff7a00 100%);
   -webkit-background-clip:text; background-clip:text; color:transparent;
+  /* три ступени по 2px: жёсткая тёмно-коричневая грань, без ореолов */
   filter:
-    drop-shadow(0 1px 0 #8a3d00)
-    drop-shadow(0 1px 0 #7a3600)
-    drop-shadow(0 1px 0 #6a2f00)
-    drop-shadow(0 1px 0 #5a2800)
-    drop-shadow(0 1px 0 #4a2000)
-    drop-shadow(0 2px 0 #331700)
-    drop-shadow(0 8px 10px rgba(0,0,0,.55));
+    drop-shadow(0 2px 0 #8a3c00)
+    drop-shadow(0 2px 0 #5c2600)
+    drop-shadow(0 2px 0 #2e1300)
+    drop-shadow(0 4px 4px rgba(0,0,0,.4));
 }
 
 .hero p.lead{
-  color:#b3bac6; font-size:clamp(15px,3.4vw,17px); line-height:1.55;
+  color:#b8c0cd; font-size:clamp(15px,3.4vw,17px); line-height:1.55;
   font-weight:500; max-width:540px; margin-bottom:26px;
 }
 
@@ -197,49 +188,56 @@ header.scrolled{padding:6px 0; background:transparent; box-shadow:none}
   font-size:16px; font-weight:800; letter-spacing:-.01em;
 }
 .hero-actions .btn-primary{
-  background:linear-gradient(180deg,#ffc247 0%,#ffb02e 36%,#ff8a1f 74%,#ff7a00 100%);
-  color:#2b1600; border:1px solid rgba(255,255,255,.2);
-  text-shadow:0 1px 0 rgba(255,255,255,.35);
+  background:linear-gradient(180deg,#ffb733 0%,#ff9a1f 45%,#ff7a00 100%);
+  color:#2b1600; border:1px solid rgba(255,255,255,.22);
+  text-shadow:none;
   box-shadow:
-    0 6px 0 #8d3e00,
-    0 16px 26px rgba(0,0,0,.55),
-    inset 0 2px 0 rgba(255,255,255,.55),
-    inset 0 -2px 0 rgba(130,55,0,.35);
+    0 5px 0 #7a3200,
+    0 9px 0 rgba(0,0,0,.35),
+    inset 0 2px 0 rgba(255,255,255,.45),
+    inset 0 -2px 0 rgba(120,50,0,.35);
 }
 .hero-actions .btn-primary:hover{
   transform:translateY(-2px);
-  box-shadow:0 8px 0 #8d3e00, 0 20px 32px rgba(0,0,0,.6), inset 0 2px 0 rgba(255,255,255,.6), inset 0 -2px 0 rgba(130,55,0,.35);
+  box-shadow:0 7px 0 #7a3200, 0 11px 0 rgba(0,0,0,.35), inset 0 2px 0 rgba(255,255,255,.5);
 }
 .hero-actions .btn-primary:active{
-  transform:translateY(4px);
-  box-shadow:0 2px 0 #8d3e00, 0 8px 14px rgba(0,0,0,.5), inset 0 2px 0 rgba(255,255,255,.5);
+  transform:translateY(3px);
+  box-shadow:0 2px 0 #7a3200, inset 0 2px 0 rgba(255,255,255,.4);
 }
 .hero-actions .btn-ghost{
-  background:linear-gradient(180deg,#242b38 0%,#171c26 52%,#0d1117 100%);
-  color:#f2f5fa; border:1px solid rgba(255,255,255,.08);
-  box-shadow:0 6px 0 #05070a, 0 16px 26px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.15);
+  background:linear-gradient(180deg,#1d232d 0%,#161b24 52%,#12161e 100%);
+  color:#f2f5fa; border:1px solid rgba(255,255,255,.09);
+  box-shadow:
+    0 5px 0 #07090d,
+    0 9px 0 rgba(0,0,0,.3),
+    inset 0 1px 0 rgba(255,255,255,.16);
 }
-.hero-actions .btn-ghost:hover{ border-color:rgba(255,176,46,.35); color:#ffd58a; transform:translateY(-2px); }
+.hero-actions .btn-ghost:hover{ border-color:rgba(255,176,46,.4); color:#ffd58a; transform:translateY(-2px); }
+.hero-actions .btn-ghost:active{ transform:translateY(3px); box-shadow:0 2px 0 #07090d, inset 0 1px 0 rgba(255,255,255,.12); }
 
-/* три тёмные 3D-карточки статистики в один ряд */
+/* три тёмные плитки статистики в ряд */
 .hero .stats{
   display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px;
   max-width:540px; margin:0; perspective:none;
 }
 .hero .stat{
-  background:linear-gradient(180deg,#262d3b 0%,#181d28 50%,#0d1117 100%);
-  border:1px solid rgba(255,255,255,.07); border-radius:16px;
+  background:linear-gradient(180deg,#1a202b 0%,#151a23 50%,#131720 100%);
+  border:1px solid rgba(255,255,255,.06); border-radius:16px;
   padding:15px 6px 13px; text-align:center; transform:none;
-  box-shadow:0 5px 0 #05070a, 0 14px 24px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.15);
+  box-shadow:
+    0 5px 0 #07090d,
+    0 9px 0 rgba(0,0,0,.3),
+    inset 0 1px 0 rgba(255,255,255,.14);
 }
 .hero .stat:hover{ transform:none; }
 .hero .stat b{
-  display:block; background:none; color:#fff6e5;
-  font-size:clamp(17px,4.4vw,23px); font-weight:800; line-height:1.1;
-  letter-spacing:-.02em; margin-bottom:6px;
-  text-shadow:0 1px 0 #b3a383, 0 2px 0 #8a7c61, 0 3px 0 #4a4133, 0 6px 10px rgba(0,0,0,.55);
+  display:block; background:none; color:#fff7e8; white-space:nowrap;
+  font-size:clamp(14px,3.6vw,21px); font-weight:800; line-height:1.1;
+  letter-spacing:-.03em; margin-bottom:6px;
+  text-shadow:0 1px 0 #8a7d68, 0 2px 0 #4a4133, 0 3px 0 #1c1811;
 }
-.hero .stat span{ display:block; color:#98a1b0; font-size:11.5px; line-height:1.3; font-weight:600; }
+.hero .stat span{ display:block; color:#9aa4b5; font-size:11.5px; line-height:1.3; font-weight:600; }
 
 /* ── Телефоны ─────────────────────────────────────────────── */
 @media (max-width:560px){
@@ -247,34 +245,33 @@ header.scrolled{padding:6px 0; background:transparent; box-shadow:none}
   .wrap.nav.hdr{ padding:8px 10px 8px 12px; border-radius:14px; gap:10px; }
 
   .logo{ font-size:17px; gap:8px; }
-  .logo-mark{ width:26px; height:26px; }
+  .logo-mark{ width:30px; height:30px; }
   .burger{ width:42px; height:42px; border-radius:11px; }
 
   .hero{ padding:18px 0 30px; }
   .hero h1{
     font-size:clamp(28px,8.4vw,36px);
-    text-shadow:0 1px 0 #cdbfa4, 0 2px 0 #9a8d72, 0 3px 0 #615641, 0 5px 10px rgba(0,0,0,.6);
+    text-shadow:0 2px 0 #b9a88c, 0 4px 0 #6b5d47, 0 6px 0 #2a241b, 0 7px 8px rgba(0,0,0,.4);
   }
   .hero h1 .accent{
     filter:
-      drop-shadow(0 1px 0 #8a3d00)
-      drop-shadow(0 1px 0 #6a2f00)
-      drop-shadow(0 1px 0 #4a2000)
-      drop-shadow(0 5px 8px rgba(0,0,0,.5));
+      drop-shadow(0 2px 0 #8a3c00)
+      drop-shadow(0 2px 0 #5c2600)
+      drop-shadow(0 2px 0 #2e1300);
   }
   .hero p.lead{ font-size:15px; margin-bottom:20px; }
   .hero-actions{ gap:12px; margin-bottom:20px; }
   .hero-actions .btn{ padding:15px 14px; font-size:15px; border-radius:15px; }
   .hero .badge{ font-size:12px; padding:7px 14px 7px 9px; margin-bottom:18px; }
   .hero .stat{ padding:13px 4px 11px; border-radius:14px; }
-  .hero .stat b{ font-size:17px; }
+  .hero .stat b{ font-size:15px; }
   .hero .stat span{ font-size:10.5px; }
 }
 
 @media (max-width:380px){
   .logo{ font-size:15.5px; }
-  .logo-mark{ width:24px; height:24px; }
+  .logo-mark{ width:28px; height:28px; }
   .hero h1{ font-size:26px; }
-  .hero .stat b{ font-size:15.5px; }
+  .hero .stat b{ font-size:14px; }
   .hero .stat span{ font-size:10px; }
 }
