@@ -1,1238 +1,915 @@
 /**
- * «Свободное Окно» — онлайн-запись в парикмахерскую через Google Apps Script.
+ * «Свободное Окно» — онлайн-запись в парикмахерскую. Мультиадмин.
  *
- * Владелец в админке (admin.html) открывает дни и время приёма.
- * Клиент на сайте (index.html) выбирает окошко, оставляет имя, телефон
- * и (по желанию) ник Telegram. Владельцу о новой записи приходит сообщение
- * от бота Telegram. Клиент на странице manage.html находит свою запись
- * по коду и телефону, переносит или отменяет её и подключает напоминания
- * в Telegram (бот пишет ему за день до визита).
+ * Роли: owner — видит всех, управляет админами; admin — только свои брони и свой график.
+ * Вход: логин + PIN (в таблице только SHA-256(PIN + соль), соль у каждого своя).
+ * Сессии: лист Sessions, токен живёт 8 часов.
+ * Все данные фильтруются на сервере по admin_id из сессии — клиентской фильтрации недостаточно.
  *
- * Листы таблицы:
- *   Bookings   — id, created, date, time, name, contact, telegram, tgchat, comment, status, reminded
- *   Exceptions — date, enabled, slots, note
- *
- * GET:  ?action=ping | schedule | busy | botinfo | admin&token=PIN
- * POST: {name, phone, telegram, date, time, comment}                — новая запись
- *       {action:'lookup', id, phone}                                — найти свою запись
- *       {action:'cancelByClient', id, phone}                        — отменить
- *       {action:'rescheduleByClient', id, phone, date, time}        — перенести
- *       {action:'saveExceptions'|'cancelBooking'|'restoreBooking', token, ...} — владелец
- *       Telegram-обновления (вебхук бота)                           — /start <код> подключает напоминания
- *
- * Таблица в коде не зашита. getSpreadsheet() находит её так:
- *   1) ID, сохранённый в Script properties (ключ SPREADSHEET_ID или SPREADSHEET_ID:<имя>);
- *   2) таблица, к которой привязан скрипт (Расширения → Apps Script) — работает и после копирования таблицы;
- *   3) файл с именем TABLE_NAME на Google Диске (первая найденная Google Таблица).
- * Найденный ID запоминается в Script properties, дальше таблица открывается сразу по нему.
- *
- * Один раз после вставки: saveSpreadsheetId() (если скрипт не привязан к таблице),
- * installReminders() (ежедневные напоминания) и installWebhook() (напоминания клиентам в Telegram).
+ * Действия (action):
+ *   без токена: ping, publicMasters, publicSchedule, publicBook, login, logout,
+ *               lookup, cancelByClient, rescheduleByClient (по коду + телефону)
+ *   с токеном:  admin, saveExceptions, cancelBooking, restoreBooking, addAdmin, updateAdmin
  */
 
 /* ═══════════════════ НАСТРОЙКИ ═══════════════════ */
 const SETTINGS = {
-  // Имя файла таблицы в Google Drive — по нему таблица ищется, если ID ещё не сохранён
-  TABLE_NAME: 'Свободное окно',
-
-  // Имя листа с записями; создастся сам с шапкой
-  BOOKINGS_SHEET: 'Bookings',
-
-  // Имя листа с открытыми датами; создастся сам
-  EXCEPTIONS_SHEET: 'Exceptions',
-
-  // ПИН владельца для admin.html
-  ADMIN_TOKEN: 'PASTE_ADMIN_PIN',
-
-  // Telegram: токен бота и chat_id владельца
-  TELEGRAM_BOT_TOKEN: 'PASTE_BOT_TOKEN',
-  TELEGRAM_CHAT_ID: 'PASTE_CHAT_ID',
-
-  // Адрес сайта — из него строятся ссылки на manage.html
   SITE_URL: 'https://aleksandr0202.github.io/svobodnoe-okno/',
-
-  // Часовой пояс, в котором записаны даты
   TIMEZONE: 'Europe/Moscow',
-
-  // На сколько дней вперёд показывать даты (если владелец открыл дату дальше — горизонт растянется до неё)
   DAYS_AHEAD: 21,
-
-  // Защита PIN от перебора: сколько неверных попыток подряд и на сколько минут блокировать
-  PIN_MAX_FAILS: 5,
-  PIN_BLOCK_MINUTES: 15
+  SESSION_HOURS: 8,
+  PIN_MIN_LEN: 4,
+  LOGIN_MAX_FAILS: 5,
+  LOGIN_BLOCK_SEC: 300,
+  TABLE_NAME: 'Свободное окно',
+  DEFAULT_SLOTS: ['09:00', '10:00', '10:45', '11:30', '12:15', '13:00', '14:00', '14:45', '15:30', '16:15', '17:00', '18:00', '18:45', '19:30', '20:15']
 };
 
-function prop_(name) {
-  const v = PropertiesService.getScriptProperties().getProperty(name);
-  return (v !== null && v !== '' && String(v).trim() !== '') ? v : SETTINGS[name];
-}
-function propNum_(name, fallback) {
-  const v = Number(prop_(name));
-  return isFinite(v) && v > 0 ? v : fallback;
-}
-function propBool_(name) {
-  const v = prop_(name);
-  if (typeof v === 'boolean') return v;
-  const s = String(v === null || v === undefined ? '' : v).trim().toLowerCase();
-  return s === 'true' || s === 'да' || s === '1' || s === 'yes' || s === 'on';
-}
+const SH_ADMINS = 'Admins';
+const SH_SESSIONS = 'Sessions';
+const SH_BOOKINGS = 'Bookings';
+const SH_EXCEPTIONS = 'Exceptions';
+const SH_AUDIT = 'Audit';
 
-/* Колонки листа записей. Старая таблица может быть шире — данные читаются по именам колонок. */
-const HEADER = ['id', 'created', 'date', 'time', 'name', 'contact', 'telegram', 'tgchat', 'comment', 'status', 'reminded'];
-const EXC_HEADER = ['date', 'enabled', 'slots', 'note'];
+const H_ADMINS = ['id', 'login', 'pin_hash', 'salt', 'name', 'role', 'active', 'created_at'];
+const H_SESSIONS = ['token', 'admin_id', 'expires_at', 'created_at'];
+const H_BOOKINGS = ['id', 'admin_id', 'date', 'time', 'name', 'contact', 'comment', 'status', 'created_at'];
+const H_EXCEPTIONS = ['admin_id', 'date', 'on', 'slots', 'note'];
+const H_AUDIT = ['ts', 'admin_id', 'action', 'target', 'meta'];
 
 const STATUS_NEW = 'new';
 const STATUS_CANCELLED = 'cancelled';
+const ROLE_OWNER = 'owner';
+const ROLE_ADMIN = 'admin';
 
-const PIN_FAILS_KEY = 'so_pin_fails';
-const PIN_BLOCK_KEY = 'so_pin_block';
-
-/* ═══════════════════ Вход по PIN ═══════════════════ */
-
-function authError_(token) {
-  const cache = CacheService.getScriptCache();
-  const now = Date.now();
-
-  const blockedUntil = Number(cache.get(PIN_BLOCK_KEY) || 0);
-  if (blockedUntil > now) {
-    const mins = Math.max(1, Math.ceil((blockedUntil - now) / 60000));
-    return { error: 'AUTH_BLOCKED', message: 'Слишком много неверных попыток. Вход по PIN закрыт на ' + mins + ' мин.' };
-  }
-  if (checkAdmin_(token)) {
-    cache.remove(PIN_FAILS_KEY);
-    return null;
-  }
-
-  const max = Math.max(3, Math.floor(propNum_('PIN_MAX_FAILS', 5)));
-  const blockMin = Math.max(1, Math.floor(propNum_('PIN_BLOCK_MINUTES', 15)));
-  const fails = Number(cache.get(PIN_FAILS_KEY) || 0) + 1;
-
-  if (fails >= max) {
-    cache.remove(PIN_FAILS_KEY);
-    cache.put(PIN_BLOCK_KEY, String(now + blockMin * 60000), blockMin * 60);
-    return { error: 'AUTH_BLOCKED', message: 'Слишком много неверных попыток. Вход по PIN закрыт на ' + blockMin + ' мин.' };
-  }
-  cache.put(PIN_FAILS_KEY, String(fails), 900);
-  return { error: 'AUTH', message: 'Неверный PIN. Осталось попыток: ' + (max - fails) };
+/* ═══════════════════ УТИЛИТЫ ═══════════════════ */
+function nowIso_() {
+  return Utilities.formatDate(new Date(), SETTINGS.TIMEZONE, "yyyy-MM-dd'T'HH:mm:ss");
 }
-
-function resetAdminBlock() {
-  const cache = CacheService.getScriptCache();
-  cache.remove(PIN_FAILS_KEY);
-  cache.remove(PIN_BLOCK_KEY);
-  Logger.log('Блокировка входа по PIN снята.');
+function todayStr_() {
+  return Utilities.formatDate(new Date(), SETTINGS.TIMEZONE, 'yyyy-MM-dd');
 }
-
-function authFail_(authErr) {
-  return out_({ ok: false, error: authErr.error, message: authErr.message });
+function clean_(v) {
+  return String(v === null || v === undefined ? '' : v).replace(/[\u0000-\u001F\u007F]/g, ' ').trim();
 }
-
-/* ═══════════════════ Дата и время ═══════════════════ */
-
-function isValidDateStr_(s) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s))) return false;
-  const p = String(s).split('-');
-  const y = Number(p[0]), m = Number(p[1]), d = Number(p[2]);
-  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
-}
-function isoToMs_(dateStr) {
-  const p = String(dateStr).split('-');
-  return Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
-}
-function addDaysIso_(dateStr, n) {
-  const d = new Date(isoToMs_(dateStr) + n * 86400000);
-  return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
-}
-function diffDays_(fromStr, toStr) { return Math.round((isoToMs_(toStr) - isoToMs_(fromStr)) / 86400000); }
-function todayStr_() { return Utilities.formatDate(new Date(), prop_('TIMEZONE'), 'yyyy-MM-dd'); }
-function nowHm_() { return Utilities.formatDate(new Date(), prop_('TIMEZONE'), 'HH:mm'); }
-
-function daysAhead_() {
-  const n = Math.floor(propNum_('DAYS_AHEAD', 21));
-  return Math.max(1, Math.min(366, n));
-}
-function horizonDays_(exceptions) {
-  const today = todayStr_();
-  let h = daysAhead_();
-  Object.keys(exceptions || {}).forEach(function (d) {
-    if (d >= today) {
-      const n = diffDays_(today, d);
-      if (n > h) h = n;
-    }
-  });
-  return Math.min(366, h);
-}
-
-function parseSlots_(v) {
-  let arr;
-  if (Object.prototype.toString.call(v) === '[object Array]') arr = v;
-  else if (v instanceof Date || typeof v === 'number') arr = [v];
-  else arr = String(v === null || v === undefined ? '' : v).split(/[,;\s]+/);
-
-  const out = [];
-  const tz = prop_('TIMEZONE');
-
-  function add(t) { if (out.indexOf(t) === -1) out.push(t); }
-
-  arr.forEach(function (s) {
-    /* Google Таблица сама превращает одиночное «09:00» в время (Date) или долю суток (Number):
-       из-за этого слот терялся, и день, открытый на одно время, казался выходным.
-       Понимаем и такие значения. */
-    if (s instanceof Date) {
-      add(Utilities.formatDate(s, tz, 'HH:mm'));
-      return;
-    }
-    if (typeof s === 'number' && isFinite(s) && s >= 0 && s < 1) {
-      const totalMin = Math.round(s * 24 * 60);
-      add(('0' + Math.floor(totalMin / 60)).slice(-2) + ':' + ('0' + (totalMin % 60)).slice(-2));
-      return;
-    }
-    const m = String(s).trim().match(/^(\d{1,2})[:.\-]?(\d{2})$/);
-    if (!m) return;
-    const h = Number(m[1]), mi = Number(m[2]);
-    if (h > 23 || mi > 59) return;
-    add(('0' + h).slice(-2) + ':' + ('0' + mi).slice(-2));
-  });
-  out.sort();
-  return out;
-}
-
-/* Можно ли записаться на дату/время (без проверки занятости) */
-function validateSlot_(date, time, exceptions) {
-  const today = todayStr_();
-  if (date < today) return { ok: false, error: 'DATE_PAST', message: 'Эта дата уже прошла — выберите другую' };
-  if (diffDays_(today, date) > horizonDays_(exceptions)) {
-    return { ok: false, error: 'DATE_FAR', message: 'На эту дату запись ещё не открыта — выберите дату поближе' };
-  }
-  if (date === today && time <= nowHm_()) {
-    return { ok: false, error: 'TIME_PAST', message: 'Это время уже прошло — выберите другое' };
-  }
-  const day = schedFor_(date, exceptions);
-  if (!day.on || !day.slots.length) {
-    return { ok: false, error: 'DAY_CLOSED', message: 'В этот день мы не принимаем — выберите другую дату' };
-  }
-  if (day.slots.indexOf(time) === -1) {
-    return { ok: false, error: 'TIME_CLOSED', message: 'На это время мы не работаем — выберите время из списка' };
-  }
-  return { ok: true };
-}
-
-function isSlotTaken_(rows, date, time, exceptId) {
-  return rows.some(function (r) {
-    return r.status !== STATUS_CANCELLED && r.date === date && r.time === time && r.id !== exceptId;
-  });
-}
-
-/* Ник Telegram: '@nick', 'nick', 't.me/nick' → '@nick'; '' — пусто; null — некорректно */
-function normalizeTelegram_(v) {
-  let s = String(v === null || v === undefined ? '' : v).trim();
-  if (!s) return '';
-  s = s.replace(/^https?:\/\/(t\.me|telegram\.me)\//i, '').replace(/^@/, '').replace(/\/+$/, '');
-  if (!/^[A-Za-z0-9_]{4,32}$/.test(s)) return null;
-  return '@' + s;
-}
-
-/* ═══════════════════ doGet ═══════════════════ */
-
-function doGet(e) {
-  const p = (e && e.parameter) || {};
-  const callback = /^[A-Za-z_$][A-Za-z0-9_$]{0,60}$/.test(p.callback || '') ? p.callback : '';
-
-  try {
-    const action = p.action || 'busy';
-
-    if (action === 'ping') return out_({ ok: true, pong: true, time: nowIso_() }, callback);
-
-    if (action === 'botinfo') {
-      return out_({ ok: true, bot: botUsername_(), time: nowIso_() }, callback);
-    }
-
-    if (action === 'schedule') {
-      const ex = readExceptions_();
-      return out_({
-        ok: true,
-        exceptions: publicExceptions_(ex, todayStr_(), false),
-        daysAhead: horizonDays_(ex),
-        timezone: prop_('TIMEZONE'),
-        time: nowIso_()
-      }, callback);
-    }
-
-    if (action === 'busy') {
-      const today = todayStr_();
-      const rows = readBookings_();
-      /* отдаём только сегодня и дальше — прошедшие записи не нужны и только раздувают ответ */
-      const busy = rows
-        .filter(function (r) { return r.status !== STATUS_CANCELLED; })
-        .filter(function (r) { return r.date && r.time && r.date >= today; })
-        .map(function (r) { return { date: r.date, time: r.time }; });
-      return out_({ ok: true, busy: busy, timezone: prop_('TIMEZONE'), time: nowIso_() }, callback);
-    }
-
-    if (action === 'admin') {
-      const authErr = authError_(p.token);
-      if (authErr) return out_({ ok: false, error: authErr.error, message: authErr.message }, callback);
-
-      const rows = readBookings_();
-      rows.sort(function (a, b) {
-        if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-        if (a.time !== b.time) return a.time < b.time ? -1 : 1;
-        return 0;
-      });
-      const ex = readExceptions_();
-      return out_({
-        ok: true,
-        bookings: rows,
-        exceptions: publicExceptions_(ex, '', true),
-        daysAhead: horizonDays_(ex),
-        timezone: prop_('TIMEZONE'),
-        time: nowIso_()
-      }, callback);
-    }
-
-    return out_({ ok: false, error: 'UNKNOWN_ACTION' }, callback);
-  } catch (err) {
-    return out_({ ok: false, error: 'SERVER', message: String(err && err.message || err) }, callback);
-  }
-}
-
-/* ═══════════════════ doPost ═══════════════════ */
-
-function doPost(e) {
-  const p = (e && e.parameter) || {};
-
-  let data;
-  try {
-    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
-    data = JSON.parse(raw);
-  } catch (err) {
-    return out_({ ok: false, error: 'BAD_JSON', message: 'Некорректный формат запроса' });
-  }
-
-  /* Тело должно быть объектом: null, строка или массив раньше роняли обработчик на data.action */
-  if (!data || typeof data !== 'object' || Object.prototype.toString.call(data) === '[object Array]') {
-    return out_({ ok: false, error: 'BAD_JSON', message: 'Некорректный формат запроса' });
-  }
-
-  /* Обновление от Telegram (вебхук бота) */
-  if (data.update_id) {
-    const secret = PropertiesService.getScriptProperties().getProperty('WEBHOOK_SECRET');
-    if (secret && p.secret !== secret) return out_({ ok: true });
-    return handleTelegramUpdate_(data);
-  }
-
-  const action = clean_(data.action);
-  if (action === 'saveExceptions') return saveExceptionsRequest_(data);
-  if (action === 'cancelBooking') return out_(setBookingStatus_(data, STATUS_CANCELLED));
-  if (action === 'restoreBooking') return out_(setBookingStatus_(data, STATUS_NEW));
-  if (action === 'lookup') return out_(clientLookup_(data));
-  if (action === 'cancelByClient') return out_(cancelByClient_(data));
-  if (action === 'rescheduleByClient') return out_(rescheduleByClient_(data));
-
-  return out_(createBooking_(data));
-}
-
-/* Новая запись: {date, time, name, phone, telegram, comment} */
-function createBooking_(data) {
-  const name = clean_(data.name).slice(0, 80);
-  const contact = clean_(data.phone || data.contact).slice(0, 60);
-  const telegramRaw = clean_(data.telegram || data.tg).slice(0, 120);
-  const telegram = normalizeTelegram_(telegramRaw);
-  const date = clean_(data.date).slice(0, 10);
-  const time = clean_(data.time).slice(0, 5);
-  const comment = clean_(data.comment).slice(0, 300);
-
-  const problems = [];
-  if (name.length < 2) problems.push('name');
-  if (!/^\d{10,15}$/.test(contact.replace(/\D/g, ''))) problems.push('phone');
-  if (telegramRaw && telegram === null) problems.push('telegram');
-  if (!isValidDateStr_(date)) problems.push('date');
-  if (!/^\d{2}:\d{2}$/.test(time)) problems.push('time');
-  if (problems.length) {
-    return { ok: false, error: 'VALIDATION', fields: problems, message: 'Заполните обязательные поля' };
-  }
-
-  const exceptions = readExceptions_();
-  const slotCheck = validateSlot_(date, time, exceptions);
-  if (!slotCheck.ok) return slotCheck;
-
-  const lock = LockService.getScriptLock();
-  let locked = false;
-  let result;
-  let booking = null;
-
-  try {
-    locked = lock.tryLock(25000);
-    if (!locked) {
-      return { ok: false, error: 'BUSY', message: 'Сервер занят, попробуйте ещё раз через несколько секунд' };
-    }
-
-    const rows = readBookings_();
-    if (isSlotTaken_(rows, date, time, null)) {
-      return { ok: false, error: 'SLOT_BUSY', message: 'Это окошко уже заняли — выберите другое' };
-    }
-
-    const id = 'B-' + Utilities.formatDate(new Date(), prop_('TIMEZONE'), 'yyMMdd') + '-' +
-      time.replace(':', '') + '-' + Math.floor(1000 + Math.random() * 9000);
-
-    booking = { id: id, date: date, time: time, name: name, contact: contact, telegram: telegram || '', tgchat: '', comment: comment };
-    appendBooking_(booking);
-    result = { ok: true, id: id, date: date, time: time };
-
-  } catch (err) {
-    result = { ok: false, error: 'SERVER', message: String(err && err.message || err) };
-  } finally {
-    if (locked) lock.releaseLock();
-  }
-
-  /* Уведомление владельцу — уже без лока */
-  if (booking) {
-    try { notifyTelegram_(booking, 'new'); } catch (e1) {}
-  }
-  return result;
-}
-
-/* ── Клиент: найти свою запись по коду и телефону ── */
-
-function samePhone_(a, b) {
-  const da = String(a || '').replace(/\D/g, '');
-  const db = String(b || '').replace(/\D/g, '');
-  if (da.length < 10 || db.length < 10) return false;
-  return da.slice(-10) === db.slice(-10);
-}
-
-function publicBooking_(b) {
-  return {
-    id: b.id, date: b.date, time: b.time, name: b.name,
-    status: b.status, comment: b.comment,
-    telegram: b.telegram || '',
-    tgConnected: !!b.tgchat
-  };
-}
-
-function clientLookup_(data) {
-  const id = clean_(data.id).slice(0, 60);
-  const phone = clean_(data.phone || data.contact);
-  if (!id) return { ok: false, error: 'VALIDATION', fields: ['id'], message: 'Укажите код записи' };
-  if (phone.replace(/\D/g, '').length < 10) {
-    return { ok: false, error: 'VALIDATION', fields: ['phone'], message: 'Укажите телефон, на который записывались' };
-  }
-  const found = findBookingRow_(id);
-  if (!found || !samePhone_(found.booking.contact, phone)) {
-    return { ok: false, error: 'NOT_FOUND', message: 'Запись с таким кодом и телефоном не найдена' };
-  }
-  return {
-    ok: true,
-    booking: publicBooking_(found.booking),
-    bot: botUsername_(),
-    time: nowIso_()
-  };
-}
-
-function cancelByClient_(data) {
-  const id = clean_(data.id).slice(0, 60);
-  const phone = clean_(data.phone || data.contact);
-
-  const lock = LockService.getScriptLock();
-  let locked = false;
-  let res;
-  let changed = null;
-
-  try {
-    locked = lock.tryLock(25000);
-    if (!locked) return { ok: false, error: 'BUSY', message: 'Сервер занят, попробуйте ещё раз через несколько секунд' };
-
-    const found = findBookingRow_(id);
-    if (!found || !samePhone_(found.booking.contact, phone)) {
-      return { ok: false, error: 'NOT_FOUND', message: 'Запись с таким кодом и телефоном не найдена' };
-    }
-    const b = found.booking;
-    if (b.status === STATUS_CANCELLED) {
-      return { ok: true, already: true, booking: publicBooking_(b) };
-    }
-    if (b.date < todayStr_() || (b.date === todayStr_() && b.time <= nowHm_())) {
-      return { ok: false, error: 'DATE_PAST', message: 'Запись уже прошла — отменить её нельзя' };
-    }
-
-    updateBookingFields_(b.id, { status: STATUS_CANCELLED, reminded: '' });
-    changed = { id: b.id, date: b.date, time: b.time, name: b.name, contact: b.contact, telegram: b.telegram, tgchat: b.tgchat, comment: b.comment };
-    res = { ok: true, booking: publicBooking_(Object.assign({}, b, { status: STATUS_CANCELLED })) };
-  } catch (err) {
-    res = { ok: false, error: 'SERVER', message: String(err && err.message || err) };
-  } finally {
-    if (locked) lock.releaseLock();
-  }
-
-  if (changed) {
-    try { notifyTelegram_(changed, 'cancelled'); } catch (e1) {}
-    try { notifyClientTelegram_(changed, 'cancelled'); } catch (e2) {}
-  }
-  return res;
-}
-
-function rescheduleByClient_(data) {
-  const id = clean_(data.id).slice(0, 60);
-  const phone = clean_(data.phone || data.contact);
-  const date = clean_(data.date).slice(0, 10);
-  const time = clean_(data.time).slice(0, 5);
-
-  if (!isValidDateStr_(date) || !/^\d{2}:\d{2}$/.test(time)) {
-    return { ok: false, error: 'VALIDATION', fields: ['date', 'time'], message: 'Выберите новый день и время' };
-  }
-
-  const exceptions = readExceptions_();
-  const slotCheck = validateSlot_(date, time, exceptions);
-  if (!slotCheck.ok) return slotCheck;
-
-  const lock = LockService.getScriptLock();
-  let locked = false;
-  let res;
-  let changed = null;
-  let old = null;
-
-  try {
-    locked = lock.tryLock(25000);
-    if (!locked) return { ok: false, error: 'BUSY', message: 'Сервер занят, попробуйте ещё раз через несколько секунд' };
-
-    const found = findBookingRow_(id);
-    if (!found || !samePhone_(found.booking.contact, phone)) {
-      return { ok: false, error: 'NOT_FOUND', message: 'Запись с таким кодом и телефоном не найдена' };
-    }
-    const b = found.booking;
-    if (b.status === STATUS_CANCELLED) {
-      return { ok: false, error: 'CANCELLED', message: 'Запись отменена — её нельзя перенести. Оформите новую запись.' };
-    }
-    if (b.date === date && b.time === time) {
-      return { ok: true, booking: publicBooking_(b), unchanged: true };
-    }
-    if (b.date < todayStr_() || (b.date === todayStr_() && b.time <= nowHm_())) {
-      return { ok: false, error: 'DATE_PAST', message: 'Запись уже прошла — перенести её нельзя' };
-    }
-
-    const rows = readBookings_();
-    if (isSlotTaken_(rows, date, time, b.id)) {
-      return { ok: false, error: 'SLOT_BUSY', message: 'Это окошко уже занято — выберите другое время' };
-    }
-
-    old = { date: b.date, time: b.time };
-    updateBookingFields_(b.id, { date: date, time: time, reminded: '' });
-    changed = { id: b.id, date: date, time: time, name: b.name, contact: b.contact, telegram: b.telegram, tgchat: b.tgchat, comment: b.comment };
-    res = { ok: true, booking: publicBooking_(Object.assign({}, b, { date: date, time: time })) };
-  } catch (err) {
-    res = { ok: false, error: 'SERVER', message: String(err && err.message || err) };
-  } finally {
-    if (locked) lock.releaseLock();
-  }
-
-  if (changed) {
-    try { notifyTelegram_(changed, 'moved', old); } catch (e1) {}
-    try { notifyClientTelegram_(changed, 'moved', old); } catch (e2) {}
-  }
-  return res;
-}
-
-/* Особые даты (владелец): {action:'saveExceptions', token, from, to, mode:'closed'|'open'|'clear', slots, note} */
-function saveExceptionsRequest_(data) {
-  const authErr = authError_(data.token);
-  if (authErr) return authFail_(authErr);
-
-  const from = clean_(data.from).slice(0, 10);
-  const to = clean_(data.to).slice(0, 10) || from;
-  const mode = clean_(data.mode);
-  const slots = parseSlots_(data.slots);
-  const note = clean_(data.note).slice(0, 120);
-
-  if (!isValidDateStr_(from) || !isValidDateStr_(to)) {
-    return out_({ ok: false, error: 'DATE_BAD', message: 'Укажите даты в формате ГГГГ-ММ-ДД' });
-  }
-  if (to < from) return out_({ ok: false, error: 'DATE_BAD', message: 'Дата «по» раньше даты «с»' });
-  if (diffDays_(from, to) > 366) return out_({ ok: false, error: 'DATE_BAD', message: 'Период длиннее года — выберите диапазон короче' });
-  if (['closed', 'open', 'clear'].indexOf(mode) === -1) return out_({ ok: false, error: 'VALIDATION', message: 'Неизвестное действие' });
-  if (mode === 'open' && !slots.length) {
-    return out_({ ok: false, error: 'VALIDATION', message: 'Впишите время для открытия (например 10:00, 11:30)' });
-  }
-
-  const lock = LockService.getScriptLock();
-  let locked = false;
-  try {
-    locked = lock.tryLock(25000);
-    if (!locked) return out_({ ok: false, error: 'BUSY', message: 'Сервер занят, попробуйте ещё раз через несколько секунд' });
-
-    const map = readExceptions_();
-    let changed = 0;
-    for (let d = from; d <= to; d = addDaysIso_(d, 1)) {
-      if (mode === 'clear') {
-        if (map[d]) { delete map[d]; changed++; }
-      } else {
-        map[d] = { on: mode === 'open', slots: mode === 'open' ? slots : [], note: note };
-        changed++;
-      }
-    }
-    writeExceptions_(map);
-
-    return out_({
-      ok: true, changed: changed,
-      exceptions: publicExceptions_(map, '', true),
-      daysAhead: horizonDays_(map),
-      time: nowIso_()
-    });
-  } catch (err) {
-    return out_({ ok: false, error: 'SERVER', message: String(err && err.message || err) });
-  } finally {
-    if (locked) lock.releaseLock();
-  }
-}
-
-/* Отмена и возврат записи владельцем: {action:'cancelBooking'|'restoreBooking', token, id} */
-function setBookingStatus_(data, status) {
-  const authErr = authError_(data.token);
-  if (authErr) return { ok: false, error: authErr.error, message: authErr.message };
-
-  const id = clean_(data.id).slice(0, 60);
-  if (!id) return { ok: false, error: 'VALIDATION', message: 'Не указан код записи' };
-
-  const lock = LockService.getScriptLock();
-  let locked = false;
-  try {
-    locked = lock.tryLock(25000);
-    if (!locked) return { ok: false, error: 'BUSY', message: 'Сервер занят, попробуйте ещё раз через несколько секунд' };
-
-    const found = findBookingRow_(id);
-    if (!found) return { ok: false, error: 'NOT_FOUND', message: 'Запись не найдена' };
-    const b = found.booking;
-
-    if (status === STATUS_NEW && b.status === STATUS_CANCELLED) {
-      const rows = readBookings_();
-      if (isSlotTaken_(rows, b.date, b.time, b.id)) {
-        return { ok: false, error: 'SLOT_BUSY', message: 'Окошко уже занято другой записью — вернуть нельзя' };
-      }
-    }
-
-    /* при возврате записи сбрасываем отметку о напоминании — иначе оно не придёт заново */
-    const patch = { status: status };
-    if (status === STATUS_NEW) patch.reminded = '';
-    updateBookingFields_(id, patch);
-
-    return { ok: true, id: id, status: status, time: nowIso_() };
-  } catch (err) {
-    return { ok: false, error: 'SERVER', message: String(err && err.message || err) };
-  } finally {
-    if (locked) lock.releaseLock();
-  }
-}
-
-/* ═══════════════════ Telegram ═══════════════════ */
-
-function tgToken_() {
-  const t = String(prop_('TELEGRAM_BOT_TOKEN') || '').trim();
-  if (!t || t.indexOf('PASTE_') === 0) return '';
-  return t;
-}
-function tgOwnerChat_() {
-  const c = String(prop_('TELEGRAM_CHAT_ID') || '').trim();
-  if (!c || c.indexOf('PASTE_') === 0) return '';
-  return c;
-}
-
-function tgApi_(method) {
-  const token = tgToken_();
-  if (!token) return null;
-  try {
-    const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, { muteHttpExceptions: true });
-    const data = JSON.parse(res.getContentText());
-    return data && data.ok ? data.result : null;
-  } catch (e) {
-    return null;
-  }
-}
-
-function botUsername_() {
-  const me = tgApi_('getMe');
-  return (me && me.username) ? String(me.username) : '';
-}
-
-/* Отправка сообщения. true — только если Telegram ответил ok */
-function tgSend_(chatId, text) {
-  const token = tgToken_();
-  if (!token || !chatId) return false;
-  try {
-    const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
-      method: 'post',
-      contentType: 'application/json',
-      payload: JSON.stringify({ chat_id: String(chatId), text: text, parse_mode: 'HTML' }),
-      muteHttpExceptions: true
-    });
-    const data = JSON.parse(res.getContentText());
-    return !!(data && data.ok);
-  } catch (e) {
-    return false;
-  }
-}
-
-/* Сообщение владельцу о новой записи / отмене / переносе / напоминании */
-function notifyTelegram_(b, kind, old) {
-  const chatId = tgOwnerChat_();
-  if (!chatId || !tgToken_()) return false;
-
-  let title = 'Новая запись';
-  if (kind === 'cancelled') title = 'Клиент отменил запись';
-  if (kind === 'moved') title = 'Клиент перенёс запись';
-  if (kind === 'reminder') title = 'Напоминание: запись завтра';
-
-  const lines = [
-    '<b>' + title + '</b>',
-    'Дата: ' + escHtml_(b.date) + ' в ' + escHtml_(b.time),
-    'Клиент: ' + escHtml_(b.name),
-    'Контакт: ' + escHtml_(b.contact)
-  ];
-  if (kind === 'moved' && old) lines.push('Было: ' + escHtml_(old.date) + ' в ' + escHtml_(old.time));
-  if (b.telegram) lines.push('Telegram: ' + escHtml_(b.telegram) + (b.tgchat ? ' ✅ напоминания' : ''));
-  if (b.comment) lines.push('Комментарий: ' + escHtml_(b.comment));
-  lines.push('Код: ' + escHtml_(b.id));
-
-  return tgSend_(chatId, lines.join('\n'));
-}
-
-/* Сообщение клиенту в Telegram — только если он подключил напоминания (/start <код>) */
-function notifyClientTelegram_(b, kind, old) {
-  if (!b || !b.tgchat) return false;
-
-  const lines = [];
-  if (kind === 'cancelled') {
-    lines.push('Ваша запись на ' + escHtml_(b.date) + ' в ' + escHtml_(b.time) + ' отменена.');
-    lines.push('Код записи: ' + escHtml_(b.id));
-    lines.push('Если хотите записаться снова — выберите другое время на сайте.');
-  } else if (kind === 'moved') {
-    lines.push('Ваша запись перенесена.');
-    if (old) lines.push('Было: ' + escHtml_(old.date) + ' в ' + escHtml_(old.time));
-    lines.push('Стало: ' + escHtml_(b.date) + ' в ' + escHtml_(b.time));
-    lines.push('Код записи: ' + escHtml_(b.id));
-  } else if (kind === 'reminder') {
-    lines.push('<b>Напоминание</b>');
-    lines.push('Вы записаны на ' + escHtml_(b.date) + ' в ' + escHtml_(b.time) + '.');
-    lines.push('Код записи: ' + escHtml_(b.id));
-    if (b.comment) lines.push('Комментарий: ' + escHtml_(b.comment));
-    lines.push('Если не сможете прийти — отмените или перенесите запись на странице «Моя запись».');
-  } else {
-    return false;
-  }
-
-  return tgSend_(b.tgchat, lines.join('\n'));
-}
-
-/**
- * Обновления от Telegram (вебхук).
- * /start <код записи> — подключает напоминания клиента; /start без кода — присылает chat_id (для настройки).
- * /stop — отключает напоминания для этого чата.
- */
-function handleTelegramUpdate_(update) {
-  const msg = update.message || update.edited_message;
-  if (!msg || !msg.chat || !msg.text) return out_({ ok: true });
-
-  const chatId = String(msg.chat.id);
-  const text = String(msg.text).trim();
-  const parts = text.split(/\s+/).filter(Boolean);
-  const cmd = (parts[0] || '').replace(/@\S+$/, '').toLowerCase();
-  const arg = parts[1] || '';
-
-  if (cmd === '/start') {
-    if (!arg) {
-      tgSend_(chatId, 'Здравствуйте! Это бот «Свободное Окно».\n\nВаш chat_id: <code>' + escHtml_(chatId) + '</code>\n\n' +
-        'Чтобы подключить напоминания о записи, откройте страницу «Моя запись» на сайте и нажмите там кнопку «Подключить напоминания».');
-      return out_({ ok: true });
-    }
-    const found = findBookingRow_(arg);
-    if (!found) {
-      tgSend_(chatId, 'Запись с кодом ' + escHtml_(arg) + ' не найдена. Проверьте код на странице «Моя запись».');
-      return out_({ ok: true });
-    }
-    const b = found.booking;
-    if (b.status === STATUS_CANCELLED) {
-      tgSend_(chatId, 'Эта запись отменена. Если хотите записаться снова — выберите время на сайте.');
-      return out_({ ok: true });
-    }
-    const nickname = msg.from && msg.from.username ? '@' + msg.from.username : '';
-    const patch = { tgchat: chatId };
-    if (!b.telegram && nickname) patch.telegram = nickname;
-    updateBookingFields_(b.id, patch);
-    tgSend_(chatId, 'Готово — напоминания подключены.\n\nЗапись: ' + escHtml_(b.date) + ' в ' + escHtml_(b.time) + '.\n' +
-      'Код: ' + escHtml_(b.id) + '\n\nЗа день до визита я пришлю напоминание.');
-    return out_({ ok: true });
-  }
-
-  if (cmd === '/stop') {
-    const rows = readBookings_().filter(function (r) { return String(r.tgchat) === chatId; });
-    rows.forEach(function (r) { updateBookingFields_(r.id, { tgchat: '' }); });
-    tgSend_(chatId, 'Напоминания отключены. Чтобы включить снова — нажмите кнопку «Подключить напоминания» на странице «Моя запись».');
-    return out_({ ok: true });
-  }
-
-  tgSend_(chatId, 'Не понял команду. Откройте страницу «Моя запись» на сайте — там можно подключить напоминания.');
-  return out_({ ok: true });
-}
-
-/** Один раз запустить: вебхук бота, чтобы клиент мог подключать напоминания командой /start <код>. */
-function installWebhook() {
-  const token = tgToken_();
-  if (!token) { Logger.log('Не задан TELEGRAM_BOT_TOKEN'); return; }
-  const url = ScriptApp.getService().getUrl() + '?secret=' + webhookSecret_(true);
-  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/setWebhook', {
-    method: 'post',
-    payload: { url: url, allowed_updates: JSON.stringify(['message']) },
-    muteHttpExceptions: true
-  });
-  Logger.log(res.getContentText());
-}
-
-function removeWebhook() {
-  const token = tgToken_();
-  if (!token) return;
-  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/deleteWebhook', { muteHttpExceptions: true });
-  Logger.log(res.getContentText());
-}
-
-function webhookSecret_(createIfMissing) {
-  const props = PropertiesService.getScriptProperties();
-  let s = props.getProperty('WEBHOOK_SECRET');
-  if (!s && createIfMissing) {
-    s = Utilities.getUuid().replace(/-/g, '').slice(0, 24);
-    props.setProperty('WEBHOOK_SECRET', s);
-  }
-  return s || '';
-}
-
-/* ═══════════════════ Таблица: как её найти ═══════════════════ */
-
-/* Имя свойства в Script properties, где хранится ID таблицы.
-   Это НЕ сам ID — значение задаётся один раз функцией saveSpreadsheetId(). */
-const SS_ID_PROP = 'SPREADSHEET_ID';
-
-/* Имя свойства для ключа: '' → SPREADSHEET_ID, 'архив' → SPREADSHEET_ID:архив */
-function ssIdPropName_(key) {
-  const k = String(key === null || key === undefined ? '' : key).trim();
-  return k ? SS_ID_PROP + ':' + k : SS_ID_PROP;
-}
-
-/* ID, сохранённый в Script properties ('' — если не сохранён) */
-function getSpreadsheetId(key) {
-  return String(PropertiesService.getScriptProperties().getProperty(ssIdPropName_(key)) || '').trim();
-}
-
-/* Достаёт ID из ссылки на таблицу; проверяет, что строка похожа на ID */
-function extractSpreadsheetId_(v) {
-  const s = String(v === null || v === undefined ? '' : v).trim();
-  const m = s.match(/\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})/);
-  if (m) return m[1];
-  if (/^[A-Za-z0-9_-]{20,}$/.test(s)) return s;
-  return '';
-}
-
-/**
- * Главная функция доступа к таблице. Все листы открываются только через неё:
- *   const ss = getSpreadsheet();            // основная таблица
- *   const ss2 = getSpreadsheet('архив');    // вторая таблица проекта — по ключу
- * Порядок поиска: сохранённый ID → привязанная таблица → файл TABLE_NAME на Диске.
- * Найденная таблица запоминается в Script properties, дальше открывается сразу по ID.
- */
-function getSpreadsheet(key) {
-  const props = PropertiesService.getScriptProperties();
-  const propName = ssIdPropName_(key);
-  const savedId = String(props.getProperty(propName) || '').trim();
-
-  if (savedId) {
-    try {
-      return SpreadsheetApp.openById(savedId);
-    } catch (e) {
-      throw new Error('Таблица с сохранённым ID «' + savedId + '» недоступна: ' + ((e && e.message) || e) +
-        '. Проверьте, что таблица существует и у скрипта есть к ней доступ. ' +
-        'Сохранить другой ID: saveSpreadsheetId(\'ID или ссылка\'' + (key ? ', \'' + key + '\'' : '') + ').');
-    }
-  }
-
-  /* 1) Привязанная таблица — скрипт создан из таблицы (Расширения → Apps Script).
-        Работает и вручную, и по триггерам, и в веб-приложении; после копирования таблицы
-        скрипт-копия сам найдёт свою таблицу — ID переписывать не нужно. */
-  let active = null;
-  try { active = SpreadsheetApp.getActiveSpreadsheet(); } catch (e2) { active = null; }
-  if (active) {
-    props.setProperty(propName, active.getId());
-    return active;
-  }
-
-  /* 2) Запасной вариант — Google Таблица с именем TABLE_NAME на Диске */
-  const name = String(prop_('TABLE_NAME') || '').trim();
-  const tried = [];
-  if (name) {
-    try {
-      const files = DriveApp.getFilesByName(name);
-      while (files.hasNext()) {
-        const f = files.next();
-        if (f.getMimeType() === MimeType.GOOGLE_SHEETS) {
-          const ss = SpreadsheetApp.open(f);
-          props.setProperty(propName, ss.getId());
-          return ss;
-        }
-      }
-      tried.push('файл «' + name + '» на Google Диске не найден');
-    } catch (e3) {
-      tried.push('поиск по имени: ' + ((e3 && e3.message) || e3));
-    }
-  } else {
-    tried.push('TABLE_NAME не задан');
-  }
-
-  throw new Error('Таблица не найдена: ID не сохранён (' + propName + '), скрипт не привязан к таблице. ' +
-    'Запустите один раз saveSpreadsheetId() — она возьмёт таблицу, из которой открыт скрипт, ' +
-    'или найдёт её по имени «' + name + '». Что проверено: ' + tried.join('; ') + '.');
-}
-
-/**
- * Сохраняет ID таблицы в Script properties — один раз после установки.
- *   saveSpreadsheetId()                                   — привязанная таблица или поиск по TABLE_NAME
- *   saveSpreadsheetId('1SLgz…')                           — по ID
- *   saveSpreadsheetId('https://docs.google.com/spreadsheets/d/…/edit') — по ссылке
- *   saveSpreadsheetId('…', 'архив')                       — вторая таблица проекта под своим ключом
- */
-function saveSpreadsheetId(value, key) {
-  const props = PropertiesService.getScriptProperties();
-  const propName = ssIdPropName_(key);
-  const arg = String(value === null || value === undefined ? '' : value).trim();
-  let ss = null;
-
-  if (arg) {
-    const id = extractSpreadsheetId_(arg);
-    if (!id) throw new Error('Не похоже на ID или ссылку на Google Таблицу: «' + arg + '»');
-    ss = SpreadsheetApp.openById(id);
-  } else {
-    try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { ss = null; }
-    if (!ss) {
-      const name = String(prop_('TABLE_NAME') || '').trim();
-      if (name) {
-        const files = DriveApp.getFilesByName(name);
-        while (files.hasNext()) {
-          const f = files.next();
-          if (f.getMimeType() === MimeType.GOOGLE_SHEETS) { ss = SpreadsheetApp.open(f); break; }
-        }
-      }
-    }
-    if (!ss) {
-      throw new Error('Не вижу таблицу. Откройте таблицу → Расширения → Apps Script и запустите saveSpreadsheetId() ещё раз, ' +
-        'либо передайте ID или ссылку: saveSpreadsheetId(\'https://docs.google.com/spreadsheets/d/…/edit\').');
-    }
-  }
-
-  props.setProperty(propName, ss.getId());
-  Logger.log('Сохранено: ' + propName + ' = ' + ss.getId() + ' («' + ss.getName() + '»)');
-  return ss.getId();
-}
-
-/* Удаляет сохранённый ID — например, чтобы скрипт заново нашёл привязанную таблицу */
-function clearSpreadsheetId(key) {
-  PropertiesService.getScriptProperties().deleteProperty(ssIdPropName_(key));
-  Logger.log('Сохранённый ID удалён: ' + ssIdPropName_(key));
-}
-
-function exceptionsSheet_() {
-  const ss = getSpreadsheet();
-  const name = prop_('EXCEPTIONS_SHEET') || 'Exceptions';
-  let sh = ss.getSheetByName(name);
-  if (!sh) {
-    sh = ss.insertSheet(name);
-    sh.appendRow(EXC_HEADER);
-    sh.setFrozenRows(1);
-    sh.getRange(1, 1, 1, EXC_HEADER.length).setFontWeight('bold');
-  }
-  return sh;
-}
-
-function readExceptions_() {
-  const sh = exceptionsSheet_();
-  const last = sh.getLastRow();
-  const map = {};
-  if (last < 2) return map;
-
-  const tz = prop_('TIMEZONE');
-  const values = sh.getRange(2, 1, last - 1, EXC_HEADER.length).getValues();
-  values.forEach(function (r) {
-    const date = r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0] || '').trim().slice(0, 10);
-    if (!isValidDateStr_(date)) return;
-    const flag = r[1];
-    const on = flag === true || String(flag).toLowerCase() === 'true' || String(flag).toLowerCase() === 'да' || String(flag) === '1';
-    map[date] = { on: on, slots: on ? parseSlots_(r[2]) : [], note: String(r[3] || '').trim() };
-  });
-  return map;
-}
-
-function writeExceptions_(map) {
-  const sh = exceptionsSheet_();
-  const dates = Object.keys(map).sort();
-  const rows = dates.map(function (d) {
-    const e = map[d];
-    return [d, !!e.on, e.on ? parseSlots_(e.slots).join(', ') : '', String(e.note || '').slice(0, 120)];
-  });
-  const last = sh.getLastRow();
-  if (last > 1) sh.getRange(2, 1, last - 1, EXC_HEADER.length).clearContent();
-  if (rows.length) {
-    /* столбец slots — текстом: иначе одиночное «09:00» Таблица превращает во время (Date),
-       и при чтении слот теряется */
-    sh.getRange(2, 3, rows.length, 1).setNumberFormat('@');
-    sh.getRange(2, 1, rows.length, EXC_HEADER.length).setValues(rows);
-  }
-}
-
-function publicExceptions_(map, fromDate, withNote) {
-  const out = [];
-  Object.keys(map).sort().forEach(function (d) {
-    if (fromDate && d < fromDate) return;
-    const e = map[d];
-    const item = { date: d, on: !!e.on, slots: (e.slots || []).slice() };
-    if (withNote) item.note = e.note || '';
-    out.push(item);
-  });
-  return out;
-}
-
-function schedFor_(dateStr, exceptions) {
-  const ex = exceptions && exceptions[dateStr];
-  if (ex) return { on: !!ex.on, slots: ex.on ? (ex.slots || []).slice() : [] };
-  return { on: false, slots: [] };
-}
-
-/* ═══════════════════ Таблица записей ═══════════════════ */
-
-function getBookingsSheet_() {
-  const ss = getSpreadsheet();
-  const name = prop_('BOOKINGS_SHEET') || 'Bookings';
-  let sh = ss.getSheetByName(name);
-  if (!sh) sh = ss.insertSheet(name);
-  if (sh.getLastRow() === 0) {
-    sh.appendRow(HEADER);
-    sh.setFrozenRows(1);
-    sh.getRange(1, 1, 1, HEADER.length).setFontWeight('bold');
-  } else {
-    ensureColumns_(sh, ['telegram', 'tgchat', 'reminded']);
-  }
-  return sh;
-}
-
-/* Дописывает недостающие колонки в шапку (для старых таблиц) */
-function ensureColumns_(sh, names) {
-  const last = Math.max(sh.getLastColumn(), 1);
-  const hdr = sh.getRange(1, 1, 1, last).getValues()[0].map(function (h) { return String(h || '').trim().toLowerCase(); });
-  const add = names.filter(function (n) { return hdr.indexOf(n) === -1; });
-  if (!add.length) return;
-  sh.getRange(1, last + 1, 1, add.length).setValues([add]);
-}
-
-function sheetHeader_(sh) {
-  const lastCol = Math.max(sh.getLastColumn(), 1);
-  const row = sh.getRange(1, 1, 1, lastCol).getValues()[0];
-  return row.map(function (h) { return String(h || '').trim().toLowerCase(); });
-}
-
-function appendBooking_(b) {
-  const sh = getBookingsSheet_();
-  const hdr = sheetHeader_(sh);
-  const row = new Array(hdr.length).fill('');
-  const values = {
-    id: b.id,
-    created: new Date(),
-    date: b.date,
-    time: b.time,
-    name: b.name,
-    contact: b.contact,
-    telegram: b.telegram || '',
-    tgchat: b.tgchat || '',
-    comment: b.comment || '',
-    status: STATUS_NEW,
-    reminded: ''
-  };
-  for (let i = 0; i < hdr.length; i++) {
-    const k = hdr[i];
-    if (Object.prototype.hasOwnProperty.call(values, k)) row[i] = values[k];
-  }
-  sh.appendRow(row);
-}
-
-function rowToBooking_(r, idx, tz) {
-  function pick(name) { const i = idx[name]; return (i === undefined) ? '' : r[i]; }
-  const created = pick('created');
-  const d = pick('date');
-  const t = pick('time');
-  return {
-    id: String(pick('id') || ''),
-    created: created instanceof Date ? Utilities.formatDate(created, tz, 'yyyy-MM-dd HH:mm') : String(created || ''),
-    date: d instanceof Date ? Utilities.formatDate(d, tz, 'yyyy-MM-dd') : String(d || '').trim(),
-    time: t instanceof Date ? Utilities.formatDate(t, tz, 'HH:mm') : String(t || '').trim().slice(0, 5),
-    name: String(pick('name') || '').trim(),
-    contact: String(pick('contact') || '').trim(),
-    telegram: String(pick('telegram') || '').trim(),
-    tgchat: String(pick('tgchat') || '').trim(),
-    comment: String(pick('comment') || '').trim(),
-    status: String(pick('status') || STATUS_NEW).trim(),
-    reminded: String(pick('reminded') || '').trim()
-  };
-}
-
-function readBookings_() {
-  const sh = getBookingsSheet_();
-  const last = sh.getLastRow();
-  if (last < 2) return [];
-
-  const hdr = sheetHeader_(sh);
-  const idx = {};
-  hdr.forEach(function (h, i) { if (h && !(h in idx)) idx[h] = i; });
-  const values = sh.getRange(2, 1, last - 1, Math.max(hdr.length, 1)).getValues();
-  const tz = prop_('TIMEZONE');
-
-  return values.map(function (r) { return rowToBooking_(r, idx, tz); })
-    .filter(function (r) { return r.id || r.date; });
-}
-
-/* Находит строку записи по коду */
-function findBookingRow_(id) {
-  const sh = getBookingsSheet_();
-  const last = sh.getLastRow();
-  if (last < 2) return null;
-
-  const hdr = sheetHeader_(sh);
-  const idx = {};
-  hdr.forEach(function (h, i) { if (h && !(h in idx)) idx[h] = i; });
-  if (idx['id'] === undefined) return null;
-
-  const values = sh.getRange(2, 1, last - 1, Math.max(hdr.length, 1)).getValues();
-  const tz = prop_('TIMEZONE');
-  const needle = String(id).trim().toLowerCase();
-  for (let i = 0; i < values.length; i++) {
-    if (String(values[i][idx['id']]).trim().toLowerCase() === needle) {
-      return { sheet: sh, rowIndex: i + 2, header: hdr, booking: rowToBooking_(values[i], idx, tz) };
-    }
-  }
-  return null;
-}
-
-/* Меняет поля записи по именам колонок: updateBookingFields_('B-…', {status:'cancelled'}) */
-function updateBookingFields_(id, patch) {
-  const found = findBookingRow_(id);
-  if (!found) return false;
-  const sh = found.sheet, hdr = found.header;
-  Object.keys(patch).forEach(function (k) {
-    const i = hdr.indexOf(k);
-    if (i !== -1) sh.getRange(found.rowIndex, i + 1).setValue(patch[k]);
-  });
-  return true;
-}
-
-/* ═══════════════════ Напоминания (триггер) ═══════════════════ */
-
-/**
- * Рассылает напоминания на завтра: клиенту в Telegram (если подключил)
- * и владельцу в Telegram. Запускается триггером раз в день (installReminders),
- * либо вручную кнопкой Run.
- */
-function sendReminders() {
-  const tomorrow = addDaysIso_(todayStr_(), 1);
-  const rows = readBookings_();
-  let sentClient = 0, sentOwner = 0;
-
-  rows.forEach(function (b) {
-    if (b.status === STATUS_CANCELLED) return;
-    if (b.date !== tomorrow) return;
-    if (b.reminded === 'sent') return;
-
-    /* отмечаем «отправлено», только если сообщение действительно ушло:
-       иначе при следующем запуске триггера напоминание попробует уйти снова */
-    let sent = false;
-    if (b.tgchat) {
-      try { if (notifyClientTelegram_(b, 'reminder')) { sentClient++; sent = true; } } catch (e1) {}
-    }
-    try { if (notifyTelegram_(b, 'reminder')) { sentOwner++; sent = true; } } catch (e2) {}
-    if (sent) updateBookingFields_(b.id, { reminded: 'sent' });
-  });
-
-  Logger.log('Напоминаний на ' + tomorrow + ': клиентам — ' + sentClient + ', владельцу — ' + sentOwner);
-  return sentClient;
-}
-
-/** Один раз запустить в редакторе: включает ежедневную проверку напоминаний (~10:00 и ~18:00). */
-function installReminders() {
-  removeReminders();
-  ScriptApp.newTrigger('sendReminders').timeBased().everyDays(1).atHour(10).create();
-  ScriptApp.newTrigger('sendReminders').timeBased().everyDays(1).atHour(18).create();
-  Logger.log('Напоминания включены: каждый день около 10:00 и 18:00.');
-}
-
-function removeReminders() {
-  let n = 0;
-  ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'sendReminders') { ScriptApp.deleteTrigger(t); n++; }
-  });
-  Logger.log('Удалено триггеров напоминаний: ' + n);
-}
-
-/* ═══════════════════ Служебное ═══════════════════ */
-
 function escHtml_(v) {
   return String(v === null || v === undefined ? '' : v)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
-
-function checkAdmin_(token) {
-  const real = prop_('ADMIN_TOKEN');
-  if (!real || String(real).indexOf('PASTE_') === 0) return false;
-  if (!token) return false;
-  return String(token) === String(real);
+function obj_(header, row) {
+  const o = {};
+  for (let i = 0; i < header.length; i++) o[header[i]] = row[i];
+  return o;
 }
-
+function isValidDateStr_(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s))) return false;
+  const p = String(s).split('-');
+  const d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
+  return d.getUTCFullYear() === Number(p[0]) && d.getUTCMonth() === Number(p[1]) - 1 && d.getUTCDate() === Number(p[2]);
+}
+function diffDays_(a, b) {
+  const pa = String(a).split('-'), pb = String(b).split('-');
+  const da = Date.UTC(Number(pa[0]), Number(pa[1]) - 1, Number(pa[2]));
+  const db = Date.UTC(Number(pb[0]), Number(pb[1]) - 1, Number(pb[2]));
+  return Math.round((db - da) / 86400000);
+}
+function dateRange_(from, to) {
+  const out = [];
+  let cur = from;
+  let guard = 0;
+  while (cur <= to && guard++ < 400) {
+    out.push(cur);
+    const p = cur.split('-');
+    const d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + 1));
+    cur = Utilities.formatDate(d, 'UTC', 'yyyy-MM-dd');
+  }
+  return out;
+}
 function out_(obj, callback) {
   const json = JSON.stringify(obj);
-  if (callback) {
+  if (callback && /^[A-Za-z_$][A-Za-z0-9_$]{0,60}$/.test(String(callback))) {
     return ContentService.createTextOutput(callback + '(' + json + ')')
       .setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
   return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
 }
 
-function clean_(v) {
-  return String(v === null || v === undefined ? '' : v).replace(/[\u0000-\u001F\u007F]/g, ' ').trim();
+/* ═══════════════════ ТАБЛИЦА ═══════════════════ */
+function getSpreadsheet() {
+  const props = PropertiesService.getScriptProperties();
+  const saved = props.getProperty('SPREADSHEET_ID');
+  if (saved) {
+    try { return SpreadsheetApp.openById(saved); }
+    catch (e) { throw new Error('Таблица с сохранённым ID «' + saved + '» недоступна: ' + e.message); }
+  }
+  const active = SpreadsheetApp.getActiveSpreadsheet();
+  if (active) { props.setProperty('SPREADSHEET_ID', active.getId()); return active; }
+  const files = DriveApp.getFilesByName(SETTINGS.TABLE_NAME);
+  if (files.hasNext()) {
+    const f = files.next();
+    props.setProperty('SPREADSHEET_ID', f.getId());
+    return SpreadsheetApp.openById(f.getId());
+  }
+  throw new Error('Таблица не найдена. Выполните saveSpreadsheetId("ID или ссылка") один раз.');
 }
 
-function nowIso_() {
-  return Utilities.formatDate(new Date(), prop_('TIMEZONE'), "yyyy-MM-dd'T'HH:mm:ss");
+function saveSpreadsheetId(value) {
+  let v = String(value || '').trim();
+  const m = v.match(/\/d\/([A-Za-z0-9_-]{20,})/);
+  if (m) v = m[1];
+  if (!v) return { ok: false, message: 'Укажите ID таблицы или ссылку' };
+  const ss = SpreadsheetApp.openById(v);
+  PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', v);
+  return { ok: true, id: v, name: ss.getName() };
+}
+function getSpreadsheetId() {
+  return PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID') || '';
+}
+function clearSpreadsheetId() {
+  PropertiesService.getScriptProperties().deleteProperty('SPREADSHEET_ID');
+  return { ok: true };
 }
 
-/* ═══════════════════ Проверка после вставки ═══════════════════ */
-/**
- * Запустите эту функцию один раз в редакторе Apps Script (кнопка Run):
- * покажет, какая таблица найдена (и откуда), колонки, бота, триггеры и открытые даты.
- */
-function testSetup() {
+function sheet_(name, header) {
   const ss = getSpreadsheet();
-  Logger.log('Таблица найдена: «' + ss.getName() + '»');
-  Logger.log('ID таблицы: ' + ss.getId());
-  Logger.log('Сохранённый ID (Script properties, ' + SS_ID_PROP + '): ' +
-    (getSpreadsheetId() || 'не задан — таблица найдена по привязке или по имени'));
+  let sh = ss.getSheetByName(name);
+  if (!sh) sh = ss.insertSheet(name);
+  if (sh.getLastRow() === 0 || sh.getLastColumn() === 0) {
+    sh.getRange(1, 1, 1, header.length).setValues([header]);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, header.length).setFontWeight('bold');
+  }
+  return sh;
+}
 
-  const sh = getBookingsSheet_();
-  Logger.log('Лист записей: ' + sh.getName() + ', строк: ' + sh.getLastRow());
-  Logger.log('Колонки: ' + sheetHeader_(sh).join(', '));
-  Logger.log('ADMIN_TOKEN заполнен: ' + (!!prop_('ADMIN_TOKEN') && String(prop_('ADMIN_TOKEN')).indexOf('PASTE_') !== 0));
-  Logger.log('Telegram: токен ' + (tgToken_() ? 'задан' : 'НЕ задан') + ', chat владельца ' + (tgOwnerChat_() ? 'задан' : 'НЕ задан') + ', бот @' + (botUsername_() || '—'));
+function ensureColumns_(sh, needed) {
+  const lastCol = Math.max(sh.getLastColumn(), 1);
+  const head = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (x) { return String(x).trim(); });
+  const add = [];
+  (needed || []).forEach(function (n) { if (head.indexOf(n) === -1 && add.indexOf(n) === -1) add.push(n); });
+  if (add.length) {
+    const start = head.length + 1;
+    sh.getRange(1, start, 1, add.length).setValues([add]);
+    sh.getRange(1, 1, 1, start + add.length - 1).setFontWeight('bold');
+    add.forEach(function (n) { head.push(n); });
+  }
+  return head;
+}
 
-  const hook = tgToken_() ? tgApi_('getWebhookInfo') : null;
-  Logger.log('Вебхук бота: ' + (tgToken_() ? String((hook && hook.url) || 'не установлен (запустите installWebhook)') : '—'));
+function table_(name, header, extra) {
+  const sh = sheet_(name, header);
+  const hdr = ensureColumns_(sh, extra);
+  const last = sh.getLastRow();
+  const rows = last < 2 ? [] : sh.getRange(2, 1, last - 1, hdr.length).getValues();
+  return { sh: sh, header: hdr, rows: rows };
+}
 
-  let triggers = 0;
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sendReminders') triggers++; });
-  Logger.log('Триггер напоминаний: ' + (triggers ? 'включён (' + triggers + ')' : 'не установлен (запустите installReminders)') + '.');
-
-  const ex = readExceptions_();
-  const dates = Object.keys(ex).sort().filter(function (d) { return d >= todayStr_(); });
-  Logger.log('Открытых дат: ' + dates.length);
-  dates.slice(0, 20).forEach(function (d) {
-    Logger.log(d + ': ' + (ex[d].on ? ex[d].slots.join(', ') : 'выходной'));
+function appendByHeader_(sh, header, obj) {
+  const row = header.map(function (h) {
+    const v = obj[h];
+    return v === undefined || v === null ? '' : v;
   });
-  Logger.log('Если дат нет — откройте дни в админке (admin.html): на сайте до этого записи не будет.');
+  sh.appendRow(row);
+}
+
+/* ═══════════════════ СХЕМА И МИГРАЦИЯ ═══════════════════ */
+function ensureSchema_() {
+  sheet_(SH_ADMINS, H_ADMINS);
+  sheet_(SH_SESSIONS, H_SESSIONS);
+  sheet_(SH_BOOKINGS, H_BOOKINGS);
+  sheet_(SH_EXCEPTIONS, H_EXCEPTIONS);
+  sheet_(SH_AUDIT, H_AUDIT);
+  /* в старых таблицах могли быть колонки master/service/price — они просто игнорируются */
+  ensureColumns_(sheet_(SH_BOOKINGS, H_BOOKINGS), ['admin_id', 'telegram', 'tgchat', 'reminded']);
+  ensureColumns_(sheet_(SH_EXCEPTIONS, H_EXCEPTIONS), ['admin_id']);
+}
+
+function setupOwnerWithPin(pin) {
+  const p = String(pin || '').trim();
+  if (p.length < SETTINGS.PIN_MIN_LEN) throw new Error('PIN не короче ' + SETTINGS.PIN_MIN_LEN + ' символов');
+  ensureSchema_();
+  const t = adminsTable_();
+  const hdr = t.header;
+  let owner = null, rowNum = -1;
+  for (let i = 0; i < t.rows.length; i++) {
+    const a = adminFromRow_(hdr, t.rows[i]);
+    if (a.role === ROLE_OWNER) { owner = a; rowNum = i + 2; break; }
+  }
+  const salt = newSalt_();
+  const hash = hashPin_(p, salt);
+  if (!owner) {
+    const id = 'a' + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+    appendByHeader_(t.sh, hdr, { id: id, login: 'owner', pin_hash: hash, salt: salt, name: 'Владелец', role: ROLE_OWNER, active: 1, created_at: new Date() });
+    Logger.log('Создан владелец: id=' + id + ', логин=owner');
+    return { ok: true, id: id, login: 'owner' };
+  }
+  t.sh.getRange(rowNum, hdr.indexOf('pin_hash') + 1).setValue(hash);
+  t.sh.getRange(rowNum, hdr.indexOf('salt') + 1).setValue(salt);
+  deleteSessionsForAdmin_(owner.id);
+  Logger.log('PIN владельца обновлён: id=' + owner.id + ', логин=' + owner.login);
+  return { ok: true, id: owner.id, login: owner.login };
+}
+
+/* совместимость со старым вызовом из редактора */
+function setupOwner() {
+  const p = PropertiesService.getScriptProperties().getProperty('OWNER_PIN');
+  if (!p) throw new Error('Задайте Script property OWNER_PIN или вызовите setupOwnerWithPin("1234")');
+  return setupOwnerWithPin(p);
+}
+
+/* Разметить старые брони и исключения владельцем */
+function migrate() {
+  ensureSchema_();
+  const admins = readAdmins_();
+  const owner = admins.filter(function (a) { return a.role === ROLE_OWNER; })[0];
+  if (!owner) throw new Error('Сначала создайте владельца: setupOwnerWithPin("1234")');
+
+  const tb = table_(SH_BOOKINGS, H_BOOKINGS);
+  const iAdm = tb.header.indexOf('admin_id');
+  let n1 = 0;
+  for (let i = 0; i < tb.rows.length; i++) {
+    if (!String(tb.rows[i][iAdm] || '').trim()) {
+      tb.sh.getRange(i + 2, iAdm + 1).setValue(owner.id);
+      n1++;
+    }
+  }
+  const te = table_(SH_EXCEPTIONS, H_EXCEPTIONS);
+  const iAdmE = te.header.indexOf('admin_id');
+  let n2 = 0;
+  for (let i = 0; i < te.rows.length; i++) {
+    if (!String(te.rows[i][iAdmE] || '').trim()) {
+      te.sh.getRange(i + 2, iAdmE + 1).setValue(owner.id);
+      n2++;
+    }
+  }
+  Logger.log('migrate: bookings=' + n1 + ', exceptions=' + n2 + ', owner=' + owner.id);
+  return { ok: true, bookings: n1, exceptions: n2, owner: owner.id };
+}
+
+/* ═══════════════════ АДМИНЫ ═══════════════════ */
+function adminsTable_() { return table_(SH_ADMINS, H_ADMINS); }
+
+function adminFromRow_(h, r) {
+  const o = obj_(h, r);
+  const fl = o.active;
+  const active = fl === true || String(fl).toLowerCase() === 'true' || String(fl) === '1' || Number(fl) === 1;
+  return {
+    id: String(o.id || '').trim(),
+    login: String(o.login || '').trim().toLowerCase(),
+    pin_hash: String(o.pin_hash || ''),
+    salt: String(o.salt || ''),
+    name: String(o.name || '').trim(),
+    role: String(o.role || ROLE_ADMIN).trim().toLowerCase() === ROLE_OWNER ? ROLE_OWNER : ROLE_ADMIN,
+    active: active,
+    created_at: o.created_at instanceof Date ? o.created_at.toISOString() : String(o.created_at || '')
+  };
+}
+
+function readAdmins_() {
+  const t = adminsTable_();
+  return t.rows.map(function (r) { return adminFromRow_(t.header, r); })
+    .filter(function (a) { return a.id; });
+}
+function findAdminById_(id) {
+  const s = String(id || '').trim();
+  if (!s) return null;
+  return readAdmins_().filter(function (a) { return a.id === s; })[0] || null;
+}
+function findAdminByLogin_(login) {
+  const s = String(login || '').trim().toLowerCase();
+  if (!s) return null;
+  return readAdmins_().filter(function (a) { return a.login === s; })[0] || null;
+}
+/* В публичные ответы не попадают pin_hash, salt, login */
+function publicAdmin_(a) {
+  return { id: a.id, name: a.name, role: a.role, active: a.active };
+}
+
+/* ═══════════════════ PIN И ТОКЕНЫ ═══════════════════ */
+function newSalt_() {
+  return Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+}
+function hashPin_(pin, salt) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(pin) + ':' + String(salt), Utilities.Charset.UTF_8);
+  let hex = '';
+  for (let i = 0; i < bytes.length; i++) {
+    const b = (bytes[i] + 256) % 256;
+    hex += ('0' + b.toString(16)).slice(-2);
+  }
+  return hex;
+}
+function newToken_() {
+  return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 48);
+}
+
+/* ═══════════════════ СЕССИИ ═══════════════════ */
+function sessionsTable_() { return table_(SH_SESSIONS, H_SESSIONS); }
+
+function createSession_(adminId) {
+  const token = newToken_();
+  const now = new Date();
+  const exp = new Date(now.getTime() + SETTINGS.SESSION_HOURS * 3600 * 1000);
+  sessionsTable_().sh.appendRow([token, adminId, exp, now]);
+  return { token: token, expires: exp };
+}
+
+function getSession_(token) {
+  const tok = String(token || '').trim();
+  if (!tok) return null;
+  const t = sessionsTable_();
+  const now = Date.now();
+  for (let i = 0; i < t.rows.length; i++) {
+    const o = obj_(t.header, t.rows[i]);
+    if (String(o.token || '').trim() !== tok) continue;
+    let exp = 0;
+    if (o.expires_at instanceof Date) exp = o.expires_at.getTime();
+    else if (typeof o.expires_at === 'number') exp = o.expires_at;
+    else exp = Date.parse(String(o.expires_at || '')) || 0;
+    if (!exp || exp <= now) return null;
+    const a = findAdminById_(String(o.admin_id || '').trim());
+    if (!a || !a.active) return null;
+    return { token: tok, adminId: a.id, role: a.role, admin: a };
+  }
+  return null;
+}
+
+function deleteSession_(token) {
+  const tok = String(token || '').trim();
+  if (!tok) return false;
+  const sh = sessionsTable_().sh;
+  const last = sh.getLastRow();
+  if (last < 2) return false;
+  const vals = sh.getRange(2, 1, last - 1, 1).getValues();
+  for (let i = vals.length - 1; i >= 0; i--) {
+    if (String(vals[i][0] || '').trim() === tok) { sh.deleteRow(i + 2); return true; }
+  }
+  return false;
+}
+
+function deleteSessionsForAdmin_(adminId) {
+  const id = String(adminId || '').trim();
+  if (!id) return 0;
+  const sh = sessionsTable_().sh;
+  const last = sh.getLastRow();
+  if (last < 2) return 0;
+  const vals = sh.getRange(2, 1, last - 1, 2).getValues();
+  let n = 0;
+  for (let i = vals.length - 1; i >= 0; i--) {
+    if (String(vals[i][1] || '').trim() === id) { sh.deleteRow(i + 2); n++; }
+  }
+  return n;
+}
+
+/* ═══════════════════ RATE LIMIT ═══════════════════ */
+function rlKey_(login) { return 'rl:' + String(login || '').toLowerCase().slice(0, 40); }
+function rlBlocked_(login) {
+  const v = CacheService.getScriptCache().get(rlKey_(login));
+  return Number(v || 0) >= SETTINGS.LOGIN_MAX_FAILS;
+}
+function rlFail_(login) {
+  const c = CacheService.getScriptCache();
+  const k = rlKey_(login);
+  const n = Number(c.get(k) || 0) + 1;
+  c.put(k, String(n), SETTINGS.LOGIN_BLOCK_SEC);
+  return n;
+}
+function rlReset_(login) { CacheService.getScriptCache().remove(rlKey_(login)); }
+
+/* ═══════════════════ АУТЕНТИФИКАЦИЯ ═══════════════════ */
+function login_(p) {
+  const login = String(p.login || '').trim().toLowerCase();
+  const pin = String(p.pin || '').trim();
+  if (!login || !pin) return { ok: false, error: 'VALIDATION', message: 'Введите логин и PIN' };
+  if (rlBlocked_(login)) {
+    return { ok: false, error: 'AUTH_BLOCKED', message: 'Слишком много попыток. Повторите через 5 минут' };
+  }
+  const a = findAdminByLogin_(login);
+  const okPin = !!a && a.active && hashPin_(pin, a.salt) === a.pin_hash;
+  if (!okPin) {
+    const n = rlFail_(login);
+    return { ok: false, error: 'AUTH', left: Math.max(0, SETTINGS.LOGIN_MAX_FAILS - n), message: 'Неверный логин или PIN' };
+  }
+  rlReset_(login);
+  const s = createSession_(a.id);
+  audit_(a.id, 'login', a.id, '');
+  return { ok: true, token: s.token, me: { id: a.id, name: a.name, role: a.role }, expires: s.expires.toISOString() };
+}
+
+function logout_(p) {
+  const token = String(p.token || '').trim();
+  if (token) deleteSession_(token);
+  return { ok: true };
+}
+
+/* ═══════════════════ ПУБЛИЧНЫЕ ═══════════════════ */
+function publicMasters_() {
+  const list = readAdmins_()
+    .filter(function (a) { return a.active; })
+    .map(function (a) { return { id: a.id, name: a.name }; });
+  return { ok: true, masters: list };
+}
+
+function readExceptions_() {
+  const t = table_(SH_EXCEPTIONS, H_EXCEPTIONS);
+  const out = [];
+  t.rows.forEach(function (r) {
+    const o = obj_(t.header, r);
+    const date = o.date instanceof Date ? Utilities.formatDate(o.date, SETTINGS.TIMEZONE, 'yyyy-MM-dd') : String(o.date || '').trim();
+    if (!date) return;
+    const fl = o.on;
+    const on = fl === true || String(fl).toLowerCase() === 'true' || String(fl).toLowerCase() === 'да' || String(fl) === '1' || Number(fl) === 1;
+    out.push({
+      admin_id: String(o.admin_id || '').trim(),
+      date: date,
+      on: on,
+      slots: parseSlots_(o.slots),
+      note: String(o.note || '').trim()
+    });
+  });
+  return out;
+}
+
+function parseSlots_(v) {
+  let arr;
+  if (Object.prototype.toString.call(v) === '[object Array]') arr = v;
+  else if (v instanceof Date) arr = [Utilities.formatDate(v, SETTINGS.TIMEZONE, 'HH:mm')];
+  else if (typeof v === 'number' && isFinite(v)) {
+    const mins = Math.round(v * 24 * 60);
+    arr = [('0' + Math.floor(mins / 60)).slice(-2) + ':' + ('0' + (mins % 60)).slice(-2)];
+  } else {
+    arr = String(v === null || v === undefined ? '' : v).split(/[,;\s]+/);
+  }
+  const out = [];
+  arr.forEach(function (s) {
+    const m = String(s).trim().match(/^(\d{1,2})[:.\-]?(\d{2})$/);
+    if (!m) return;
+    const h = Number(m[1]), mi = Number(m[2]);
+    if (h > 23 || mi > 59) return;
+    const t = ('0' + h).slice(-2) + ':' + ('0' + mi).slice(-2);
+    if (out.indexOf(t) === -1) out.push(t);
+  });
+  out.sort();
+  return out;
+}
+
+function writeExceptions_(all) {
+  const t = table_(SH_EXCEPTIONS, H_EXCEPTIONS);
+  const sh = t.sh, hdr = t.header;
+  const last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, hdr.length).clearContent();
+  if (!all.length) return;
+  const rows = all.map(function (e) {
+    const o = { admin_id: e.admin_id, date: e.date, on: e.on ? 'TRUE' : 'FALSE', slots: (e.slots || []).join(', '), note: e.note || '' };
+    return hdr.map(function (h) { return o[h] !== undefined ? o[h] : ''; });
+  });
+  sh.getRange(2, 1, rows.length, hdr.length).setValues(rows);
+  const iSlots = hdr.indexOf('slots');
+  if (iSlots >= 0) sh.getRange(2, iSlots + 1, rows.length, 1).setNumberFormat('@');
+}
+
+function schedFor_(adminId, date, exceptions) {
+  const list = (exceptions || []).filter(function (e) { return e.admin_id === adminId && e.date === date; });
+  if (!list.length) return { on: false, slots: [] };
+  return { on: !!list[0].on, slots: (list[0].slots || []).slice() };
+}
+
+function readBookings_() {
+  const t = table_(SH_BOOKINGS, H_BOOKINGS, ['telegram', 'tgchat', 'reminded']);
+  const tz = SETTINGS.TIMEZONE;
+  return t.rows.map(function (r) {
+    const o = obj_(t.header, r);
+    return {
+      id: String(o.id || '').trim(),
+      admin_id: String(o.admin_id || '').trim(),
+      date: o.date instanceof Date ? Utilities.formatDate(o.date, tz, 'yyyy-MM-dd') : String(o.date || '').trim(),
+      time: o.time instanceof Date ? Utilities.formatDate(o.time, tz, 'HH:mm') : String(o.time || '').trim().slice(0, 5),
+      name: String(o.name || '').trim(),
+      contact: String(o.contact || '').trim(),
+      comment: String(o.comment || '').trim(),
+      status: String(o.status || STATUS_NEW).trim(),
+      created_at: o.created_at instanceof Date ? Utilities.formatDate(o.created_at, tz, 'yyyy-MM-dd HH:mm') : String(o.created_at || ''),
+      telegram: String(o.telegram || '').trim(),
+      tgchat: String(o.tgchat || '').trim(),
+      reminded: String(o.reminded || '').trim()
+    };
+  }).filter(function (b) { return b.id || b.date; });
+}
+
+function publicSchedule_(p) {
+  const key = String(p.admin_id || p.login || p.m || '').trim();
+  if (!key) return { ok: false, error: 'NO_ADMIN', message: 'Не выбран мастер' };
+  const a = findAdminById_(key) || findAdminByLogin_(key);
+  if (!a || !a.active) return { ok: false, error: 'NO_ADMIN', message: 'Мастер не найден или недоступен' };
+  const today = todayStr_();
+  const exc = readExceptions_().filter(function (e) { return e.admin_id === a.id && e.date >= today; });
+  const busy = readBookings_()
+    .filter(function (b) { return b.admin_id === a.id && b.status !== STATUS_CANCELLED && b.date >= today; })
+    .map(function (b) { return { date: b.date, time: b.time }; });
+  return {
+    ok: true,
+    admin: { id: a.id, name: a.name },
+    exceptions: exc,
+    busy: busy,
+    daysAhead: SETTINGS.DAYS_AHEAD,
+    timezone: SETTINGS.TIMEZONE,
+    time: nowIso_()
+  };
+}
+
+function publicBook_(p) {
+  const adminId = String(p.admin_id || '').trim();
+  const date = String(p.date || '').trim();
+  const time = String(p.time || '').trim();
+  const name = clean_(p.name).slice(0, 80);
+  const contact = clean_(p.contact).slice(0, 60);
+  const comment = clean_(p.comment).slice(0, 300);
+
+  if (!adminId) return { ok: false, error: 'VALIDATION', message: 'Не выбран мастер' };
+  if (name.length < 2) return { ok: false, error: 'VALIDATION', field: 'name', message: 'Укажите имя' };
+  if (!/^\d{10,15}$/.test(contact.replace(/\D/g, ''))) return { ok: false, error: 'VALIDATION', field: 'contact', message: 'Укажите телефон' };
+  if (!isValidDateStr_(date)) return { ok: false, error: 'VALIDATION', field: 'date', message: 'Некорректная дата' };
+  if (!/^\d{2}:\d{2}$/.test(time)) return { ok: false, error: 'VALIDATION', field: 'time', message: 'Некорректное время' };
+  if (date < todayStr_()) return { ok: false, error: 'DATE_PAST', message: 'Эта дата уже прошла' };
+
+  const a = findAdminById_(adminId);
+  if (!a || !a.active) return { ok: false, error: 'NO_ADMIN', message: 'Мастер недоступен' };
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) return { ok: false, error: 'BUSY', message: 'Сервер занят, попробуйте ещё раз через несколько секунд' };
+  try {
+    const exc = readExceptions_();
+    const day = schedFor_(a.id, date, exc);
+    if (!day.on || !day.slots.length) return { ok: false, error: 'DAY_CLOSED', message: 'В этот день мастер не принимает' };
+    if (day.slots.indexOf(time) === -1) return { ok: false, error: 'TIME_CLOSED', message: 'На это время запись не ведётся' };
+
+    const rows = readBookings_();
+    const taken = rows.some(function (b) {
+      return b.status !== STATUS_CANCELLED && b.admin_id === a.id && b.date === date && b.time === time;
+    });
+    if (taken) return { ok: false, error: 'SLOT_BUSY', message: 'Это окошко уже заняли — выберите другое' };
+
+    const id = 'B-' + Utilities.formatDate(new Date(), SETTINGS.TIMEZONE, 'yyMMdd') + '-' + time.replace(':', '') + '-' + Math.floor(1000 + Math.random() * 9000);
+    const tb = table_(SH_BOOKINGS, H_BOOKINGS);
+    const booking = {
+      id: id, admin_id: a.id, date: date, time: time, name: name, contact: contact,
+      comment: comment, status: STATUS_NEW, created_at: new Date()
+    };
+    appendByHeader_(tb.sh, tb.header, booking);
+    audit_(a.id, 'publicBook', id, a.id);
+    try { notifyOwner_(a, booking); } catch (e) {}
+    return { ok: true, id: id, admin: { id: a.id, name: a.name }, date: date, time: time };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ═══════════════════ КЛИЕНТ: СВОЯ ЗАПИСЬ ═══════════════════ */
+function clientFind_(p) {
+  const code = String(p.code || p.id || '').trim().toUpperCase();
+  const phone = String(p.phone || p.contact || '').replace(/\D/g, '').slice(-10);
+  if (!code || phone.length < 10) return { ok: false, error: 'VALIDATION', message: 'Укажите код записи и телефон' };
+  const b = readBookings_().filter(function (x) { return String(x.id).toUpperCase() === code; })[0];
+  if (!b || String(b.contact).replace(/\D/g, '').slice(-10) !== phone) {
+    return { ok: false, error: 'NOT_FOUND', message: 'Запись с таким кодом и телефоном не найдена' };
+  }
+  const a = findAdminById_(b.admin_id);
+  return {
+    ok: true,
+    booking: {
+      id: b.id, date: b.date, time: b.time, status: b.status, name: b.name,
+      comment: b.comment, admin_id: b.admin_id, master: a ? a.name : ''
+    }
+  };
+}
+
+function clientCancel_(p) {
+  const f = clientFind_(p);
+  if (!f.ok) return f;
+  const b = f.booking;
+  if (b.status === STATUS_CANCELLED) return { ok: true, already: true, booking: b };
+  if (b.date < todayStr_() || (b.date === todayStr_() && b.time <= Utilities.formatDate(new Date(), SETTINGS.TIMEZONE, 'HH:mm'))) {
+    return { ok: false, error: 'DATE_PAST', message: 'Запись уже прошла' };
+  }
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) return { ok: false, error: 'BUSY', message: 'Сервер занят, попробуйте ещё раз' };
+  try {
+    const t = table_(SH_BOOKINGS, H_BOOKINGS);
+    const iId = t.header.indexOf('id'), iSt = t.header.indexOf('status');
+    for (let i = 0; i < t.rows.length; i++) {
+      if (String(t.rows[i][iId] || '').trim() === b.id) {
+        t.sh.getRange(i + 2, iSt + 1).setValue(STATUS_CANCELLED);
+        audit_(b.admin_id, 'clientCancel', b.id, '');
+        return { ok: true, booking: { id: b.id, status: STATUS_CANCELLED } };
+      }
+    }
+    return { ok: false, error: 'NOT_FOUND', message: 'Запись не найдена' };
+  } finally { lock.releaseLock(); }
+}
+
+function clientReschedule_(p) {
+  const f = clientFind_(p);
+  if (!f.ok) return f;
+  const b = f.booking;
+  const date = String(p.date || '').trim();
+  const time = String(p.time || '').trim();
+  if (!isValidDateStr_(date) || !/^\d{2}:\d{2}$/.test(time)) return { ok: false, error: 'VALIDATION', message: 'Выберите дату и время' };
+  if (b.status === STATUS_CANCELLED) return { ok: false, error: 'CANCELLED', message: 'Запись отменена' };
+  if (b.date < todayStr_() || (b.date === todayStr_() && b.time <= Utilities.formatDate(new Date(), SETTINGS.TIMEZONE, 'HH:mm'))) {
+    return { ok: false, error: 'DATE_PAST', message: 'Запись уже прошла' };
+  }
+  if (date === b.date && time === b.time) return { ok: true, unchanged: true, booking: b };
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) return { ok: false, error: 'BUSY', message: 'Сервер занят, попробуйте ещё раз' };
+  try {
+    const day = schedFor_(b.admin_id, date, readExceptions_());
+    if (!day.on || day.slots.indexOf(time) === -1) return { ok: false, error: 'TIME_CLOSED', message: 'На это время запись не ведётся' };
+    const rows = readBookings_();
+    if (rows.some(function (x) { return x.status !== STATUS_CANCELLED && x.admin_id === b.admin_id && x.date === date && x.time === time && x.id !== b.id; })) {
+      return { ok: false, error: 'SLOT_BUSY', message: 'Это окошко уже заняли' };
+    }
+    const t = table_(SH_BOOKINGS, H_BOOKINGS);
+    const iId = t.header.indexOf('id'), iD = t.header.indexOf('date'), iT = t.header.indexOf('time');
+    for (let i = 0; i < t.rows.length; i++) {
+      if (String(t.rows[i][iId] || '').trim() === b.id) {
+        t.sh.getRange(i + 2, iD + 1).setValue(date);
+        t.sh.getRange(i + 2, iT + 1).setValue(time);
+        audit_(b.admin_id, 'clientReschedule', b.id, b.date + ' ' + b.time + ' -> ' + date + ' ' + time);
+        return { ok: true, booking: { id: b.id, date: date, time: time, status: b.status } };
+      }
+    }
+    return { ok: false, error: 'NOT_FOUND', message: 'Запись не найдена' };
+  } finally { lock.releaseLock(); }
+}
+
+/* ═══════════════════ АДМИНКА ═══════════════════ */
+function handleAdmin_(s, p) {
+  const allB = readBookings_();
+  const allE = readExceptions_();
+  const allA = readAdmins_();
+  let bookings, exceptions, adminsOut = null;
+
+  if (s.role === ROLE_OWNER) {
+    const want = String(p.admin_id || '').trim();
+    bookings = want ? allB.filter(function (b) { return b.admin_id === want; }) : allB;
+    exceptions = want ? allE.filter(function (e) { return e.admin_id === want; }) : allE;
+    adminsOut = allA.map(function (a) { return { id: a.id, name: a.name, role: a.role, login: a.login, active: a.active }; });
+  } else {
+    bookings = allB.filter(function (b) { return b.admin_id === s.adminId; });
+    exceptions = allE.filter(function (e) { return e.admin_id === s.adminId; });
+  }
+
+  return {
+    ok: true,
+    me: { id: s.adminId, name: s.admin.name, role: s.role },
+    admins: adminsOut,
+    bookings: bookings,
+    exceptions: exceptions,
+    daysAhead: SETTINGS.DAYS_AHEAD,
+    timezone: SETTINGS.TIMEZONE,
+    time: nowIso_()
+  };
+}
+
+function saveExceptions_(s, p) {
+  const from = String(p.from || '').trim();
+  const to = String(p.to || '').trim() || from;
+  const mode = String(p.mode || '').trim().toLowerCase();
+  const slots = parseSlots_(p.slots);
+
+  if (!isValidDateStr_(from) || !isValidDateStr_(to)) return { ok: false, error: 'VALIDATION', message: 'Некорректная дата' };
+  if (from > to) return { ok: false, error: 'VALIDATION', message: 'Дата начала позже даты конца' };
+  if (diffDays_(from, to) > 366) return { ok: false, error: 'VALIDATION', message: 'Период длиннее года' };
+  if (mode !== 'open' && mode !== 'closed' && mode !== 'clear') return { ok: false, error: 'VALIDATION', message: 'Неизвестный режим' };
+  if (mode === 'open' && !slots.length) return { ok: false, error: 'VALIDATION', message: 'Впишите время, например 10:00, 11:30' };
+
+  /* ВАЖНО: admin_id всегда берётся из сессии, из payload игнорируется */
+  const adminId = s.adminId;
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) return { ok: false, error: 'BUSY', message: 'Сервер занят, попробуйте ещё раз' };
+  try {
+    const all = readExceptions_();
+    const dates = dateRange_(from, to);
+    const keep = all.filter(function (e) { return !(e.admin_id === adminId && dates.indexOf(e.date) >= 0); });
+    if (mode !== 'clear') {
+      dates.forEach(function (d) {
+        keep.push({ admin_id: adminId, date: d, on: mode === 'open', slots: mode === 'open' ? slots.slice() : [], note: '' });
+      });
+    }
+    writeExceptions_(keep);
+    audit_(adminId, 'saveExceptions', adminId, mode + ' ' + from + '..' + to);
+
+    const all2 = readExceptions_();
+    let excOut;
+    if (s.role === ROLE_OWNER) {
+      const want = String(p.admin_id || '').trim();
+      excOut = want ? all2.filter(function (e) { return e.admin_id === want; }) : all2;
+    } else {
+      excOut = all2.filter(function (e) { return e.admin_id === adminId; });
+    }
+    return { ok: true, exceptions: excOut, time: nowIso_() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleBookingStatus_(s, p, status) {
+  const id = String(p.id || '').trim();
+  if (!id) return { ok: false, error: 'VALIDATION', message: 'Не указан код записи' };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) return { ok: false, error: 'BUSY', message: 'Сервер занят, попробуйте ещё раз' };
+  try {
+    const t = table_(SH_BOOKINGS, H_BOOKINGS);
+    const hdr = t.header;
+    const iId = hdr.indexOf('id'), iStatus = hdr.indexOf('status'), iAdmin = hdr.indexOf('admin_id');
+    const iDate = hdr.indexOf('date'), iTime = hdr.indexOf('time');
+
+    let rowNum = -1, row = null;
+    for (let i = 0; i < t.rows.length; i++) {
+      if (String(t.rows[i][iId] || '').trim() === id) { rowNum = i + 2; row = t.rows[i]; break; }
+    }
+    if (rowNum < 0) return { ok: false, error: 'NOT_FOUND', message: 'Запись не найдена' };
+
+    const ownerId = String(row[iAdmin] || '').trim();
+    if (ownerId !== s.adminId && s.role !== ROLE_OWNER) {
+      return { ok: false, error: 'FORBIDDEN', message: 'Это запись другого администратора' };
+    }
+
+    const toDate = function (v) { return v instanceof Date ? Utilities.formatDate(v, SETTINGS.TIMEZONE, 'yyyy-MM-dd') : String(v || '').trim(); };
+    const toTime = function (v) { return v instanceof Date ? Utilities.formatDate(v, SETTINGS.TIMEZONE, 'HH:mm') : String(v || '').trim().slice(0, 5); };
+
+    if (status === STATUS_NEW) {
+      const date = toDate(row[iDate]);
+      const time = toTime(row[iTime]);
+      const taken = t.rows.some(function (r) {
+        const rId = String(r[iId] || '').trim();
+        if (rId === id) return false;
+        if (String(r[iStatus] || STATUS_NEW).trim() === STATUS_CANCELLED) return false;
+        if (String(r[iAdmin] || '').trim() !== ownerId) return false;
+        return toDate(r[iDate]) === date && toTime(r[iTime]) === time;
+      });
+      if (taken) return { ok: false, error: 'SLOT_BUSY', message: 'Окошко уже занято другой записью' };
+    }
+
+    t.sh.getRange(rowNum, iStatus + 1).setValue(status === STATUS_NEW ? STATUS_NEW : STATUS_CANCELLED);
+    audit_(s.adminId, status === STATUS_NEW ? 'restoreBooking' : 'cancelBooking', id, ownerId);
+    return { ok: true, id: id, status: status };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ═══════════════════ ВЛАДЕЛЕЦ ═══════════════════ */
+function addAdmin_(s, p) {
+  if (s.role !== ROLE_OWNER) return { ok: false, error: 'FORBIDDEN', message: 'Только владелец может добавлять администраторов' };
+  const login = String(p.login || '').trim().toLowerCase();
+  const pin = String(p.pin || '').trim();
+  const name = clean_(p.name).slice(0, 60) || ('Мастер ' + login);
+  if (!/^[a-z0-9_.-]{3,32}$/.test(login)) return { ok: false, error: 'VALIDATION', message: 'Логин: 3–32 символа, латиница, цифры, точка, дефис' };
+  if (pin.length < SETTINGS.PIN_MIN_LEN) return { ok: false, error: 'VALIDATION', message: 'PIN не короче ' + SETTINGS.PIN_MIN_LEN + ' символов' };
+
+  const t = adminsTable_();
+  const exists = t.rows.some(function (r) { return String(obj_(t.header, r).login || '').trim().toLowerCase() === login; });
+  if (exists) return { ok: false, error: 'VALIDATION', message: 'Такой логин уже занят' };
+
+  const id = 'a' + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+  const salt = newSalt_();
+  appendByHeader_(t.sh, t.header, { id: id, login: login, pin_hash: hashPin_(pin, salt), salt: salt, name: name, role: ROLE_ADMIN, active: 1, created_at: new Date() });
+  audit_(s.adminId, 'addAdmin', id, login);
+  return { ok: true, admin: { id: id, login: login, name: name, role: ROLE_ADMIN, active: true } };
+}
+
+function updateAdmin_(s, p) {
+  if (s.role !== ROLE_OWNER) return { ok: false, error: 'FORBIDDEN', message: 'Только владелец может менять администраторов' };
+  const id = String(p.id || '').trim();
+  if (!id) return { ok: false, error: 'VALIDATION', message: 'Не указан администратор' };
+
+  const t = adminsTable_();
+  const hdr = t.header;
+  const iId = hdr.indexOf('id');
+  let rowNum = -1, cur = null;
+  for (let i = 0; i < t.rows.length; i++) {
+    if (String(t.rows[i][iId] || '').trim() === id) { rowNum = i + 2; cur = adminFromRow_(hdr, t.rows[i]); break; }
+  }
+  if (rowNum < 0) return { ok: false, error: 'NOT_FOUND', message: 'Администратор не найден' };
+  if (cur.role === ROLE_OWNER && cur.id !== s.adminId) {
+    return { ok: false, error: 'FORBIDDEN', message: 'Владельца не может менять другой администратор' };
+  }
+
+  let pinChanged = false;
+  if (p.name !== undefined) t.sh.getRange(rowNum, hdr.indexOf('name') + 1).setValue(clean_(p.name).slice(0, 60));
+  if (p.active !== undefined) t.sh.getRange(rowNum, hdr.indexOf('active') + 1).setValue(p.active ? 1 : 0);
+  if (p.pin !== undefined && String(p.pin).trim() !== '') {
+    const pin = String(p.pin).trim();
+    if (pin.length < SETTINGS.PIN_MIN_LEN) return { ok: false, error: 'VALIDATION', message: 'PIN не короче ' + SETTINGS.PIN_MIN_LEN + ' символов' };
+    const salt = newSalt_();
+    t.sh.getRange(rowNum, hdr.indexOf('salt') + 1).setValue(salt);
+    t.sh.getRange(rowNum, hdr.indexOf('pin_hash') + 1).setValue(hashPin_(pin, salt));
+    pinChanged = true;
+  }
+
+  const deactivated = p.active !== undefined && !p.active;
+  let killed = 0;
+  if (pinChanged || deactivated) killed = deleteSessionsForAdmin_(id);
+  audit_(s.adminId, 'updateAdmin', id, (pinChanged ? 'pin ' : '') + (deactivated ? 'off' : ''));
+  return { ok: true, id: id, sessionsKilled: killed };
+}
+
+/* ═══════════════════ АУДИТ И УВЕДОМЛЕНИЕ ═══════════════════ */
+function audit_(adminId, action, target, meta) {
+  try {
+    const t = table_(SH_AUDIT, H_AUDIT);
+    appendByHeader_(t.sh, t.header, { ts: new Date(), admin_id: adminId || '', action: action || '', target: target || '', meta: meta || '' });
+  } catch (e) {}
+}
+
+function notifyOwner_(admin, booking) {
+  const props = PropertiesService.getScriptProperties();
+  const token = props.getProperty('TELEGRAM_BOT_TOKEN');
+  const chat = props.getProperty('TELEGRAM_CHAT_ID');
+  if (!token || !chat) return false;
+  const text = '<b>Новая запись</b>\n' +
+    'Мастер: ' + escHtml_(admin.name) + '\n' +
+    'Дата: ' + escHtml_(booking.date) + ' в ' + escHtml_(booking.time) + '\n' +
+    'Клиент: ' + escHtml_(booking.name) + '\n' +
+    'Телефон: ' + escHtml_(booking.contact) + '\n' +
+    (booking.comment ? 'Комментарий: ' + escHtml_(booking.comment) + '\n' : '') +
+    'Код: ' + escHtml_(booking.id);
+  UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify({ chat_id: chat, text: text, parse_mode: 'HTML' }),
+    muteHttpExceptions: true
+  });
+  return true;
+}
+
+/* ═══════════════════ ОБРАБОТЧИК ═══════════════════ */
+function handle(payload) {
+  const p = payload || {};
+  const action = String(p.action || '').trim();
+  try {
+    if (action === 'ping') return { ok: true, pong: true, time: nowIso_() };
+    if (action === 'publicMasters') return publicMasters_();
+    if (action === 'publicSchedule') return publicSchedule_(p);
+    if (action === 'publicBook') return publicBook_(p);
+    if (action === 'login') return login_(p);
+    if (action === 'logout') return logout_(p);
+    if (action === 'lookup') return clientFind_(p);
+    if (action === 'cancelByClient') return clientCancel_(p);
+    if (action === 'rescheduleByClient') return clientReschedule_(p);
+
+    /* всё остальное — только с валидной сессией */
+    const s = getSession_(p.token);
+    if (!s) return { ok: false, error: 'AUTH', message: 'Сессия истекла — войдите снова' };
+
+    if (action === 'admin') return handleAdmin_(s, p);
+    if (action === 'saveExceptions') return saveExceptions_(s, p);
+    if (action === 'cancelBooking') return handleBookingStatus_(s, p, STATUS_CANCELLED);
+    if (action === 'restoreBooking') return handleBookingStatus_(s, p, STATUS_NEW);
+    if (action === 'addAdmin') return addAdmin_(s, p);
+    if (action === 'updateAdmin') return updateAdmin_(s, p);
+
+    return { ok: false, error: 'UNKNOWN_ACTION' };
+  } catch (err) {
+    return { ok: false, error: 'SERVER', message: String(err && err.message || err) };
+  }
+}
+
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  const cb = p.callback || '';
+  const payload = {};
+  Object.keys(p).forEach(function (k) { if (k !== 'callback') payload[k] = p[k]; });
+  return out_(handle(payload), cb);
+}
+
+function doPost(e) {
+  let payload;
+  try {
+    payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+  } catch (err) {
+    return out_({ ok: false, error: 'BAD_JSON', message: 'Некорректный формат запроса' });
+  }
+  if (!payload || typeof payload !== 'object' || Object.prototype.toString.call(payload) === '[object Array]') {
+    return out_({ ok: false, error: 'BAD_JSON', message: 'Некорректный формат запроса' });
+  }
+  return out_(handle(payload), '');
+}
+
+/* ═══════════════════ ПРОВЕРКА ═══════════════════ */
+function testSetup() {
+  ensureSchema_();
+  Logger.log('ID таблицы: ' + getSpreadsheet().getId());
+  Logger.log('Сохранённый ID: ' + getSpreadsheetId());
+  const admins = readAdmins_();
+  Logger.log('Админов: ' + admins.length);
+  admins.forEach(function (a) { Logger.log('  ' + a.id + ' · ' + a.login + ' · ' + a.name + ' · ' + a.role + ' · active=' + a.active); });
+  const b = readBookings_();
+  Logger.log('Записей: ' + b.length + ', без admin_id: ' + b.filter(function (x) { return !x.admin_id; }).length);
+  const e = readExceptions_();
+  Logger.log('Исключений: ' + e.length + ', без admin_id: ' + e.filter(function (x) { return !x.admin_id; }).length);
+  const s = sessionsTable_();
+  Logger.log('Сессий: ' + Math.max(0, s.rows.length));
 }
