@@ -93,6 +93,14 @@ function todayStr_() {
 function clean_(v) {
   return String(v === null || v === undefined ? '' : v).replace(/[\u0000-\u001F\u007F]/g, ' ').trim();
 }
+/* Флаг из ячейки: булево, число 1/0, строки TRUE/true/1/да/истина/yes */
+function flagOn_(v) {
+  if (v === true) return true;
+  if (v === false || v === null || v === undefined || v === '') return false;
+  if (typeof v === 'number') return v === 1;
+  var s = String(v).trim().toLowerCase();
+  return s === 'true' || s === '1' || s === 'да' || s === 'истина' || s === 'yes' || s === 'y';
+}
 function escHtml_(v) {
   return String(v === null || v === undefined ? '' : v)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -572,13 +580,15 @@ function readExceptions_() {
     const o = obj_(t.header, r);
     const date = o.date instanceof Date ? Utilities.formatDate(o.date, SETTINGS.TIMEZONE, 'yyyy-MM-dd') : String(o.date || '').trim();
     if (!date) return;
-    const fl = o.on;
-    const on = fl === true || String(fl).toLowerCase() === 'true' || String(fl).toLowerCase() === 'да' || String(fl) === '1' || Number(fl) === 1;
+    const slots = parseSlots_(o.slots);
+    /* Если в ячейке «on» лежит ЛОЖЬ/0, а время указано — день считаем открытым:
+       это восстанавливает дни, сохранённые до исправления флага ('Выходной' пишется без времени и остаётся закрытым). */
+    const on = flagOn_(o.on) || slots.length > 0;
     out.push({
       admin_id: String(o.admin_id || '').trim(),
       date: date,
       on: on,
-      slots: parseSlots_(o.slots),
+      slots: slots,
       note: String(o.note || '').trim()
     });
   });
@@ -613,14 +623,19 @@ function writeExceptions_(all) {
   const sh = t.sh, hdr = t.header;
   const last = sh.getLastRow();
   if (last > 1) sh.getRange(2, 1, last - 1, hdr.length).clearContent();
+
+  /* Колонки «on» и «slots» — текст: флаг пишем '1'/'0', время не превращается в дату */
+  const iOn = hdr.indexOf('on'), iSlots = hdr.indexOf('slots');
+  const total = Math.max(sh.getMaxRows() - 1, 1);
+  if (iOn >= 0) sh.getRange(2, iOn + 1, total, 1).setNumberFormat('@');
+  if (iSlots >= 0) sh.getRange(2, iSlots + 1, total, 1).setNumberFormat('@');
+
   if (!all.length) return;
   const rows = all.map(function (e) {
-    const o = { admin_id: e.admin_id, date: e.date, on: e.on ? 'TRUE' : 'FALSE', slots: (e.slots || []).join(', '), note: e.note || '' };
+    const o = { admin_id: e.admin_id, date: e.date, on: e.on ? '1' : '0', slots: (e.slots || []).join(', '), note: e.note || '' };
     return hdr.map(function (h) { return o[h] !== undefined ? o[h] : ''; });
   });
   sh.getRange(2, 1, rows.length, hdr.length).setValues(rows);
-  const iSlots = hdr.indexOf('slots');
-  if (iSlots >= 0) sh.getRange(2, iSlots + 1, rows.length, 1).setNumberFormat('@');
 }
 
 function schedFor_(adminId, date, exceptions) {
@@ -1219,4 +1234,14 @@ function testSetup() {
   Logger.log('Сессий: ' + s.rows.length);
   const st = readSettings_();
   Logger.log('Настроек: ' + Object.keys(st).length + ' (default_slots=' + st.default_slots.slice(0, 40) + '…)');
+}
+
+/* Диагностика листа Exceptions: что реально лежит в ячейках «on» и «slots» */
+function debugExceptions() {
+  const t = table_(SH_EXCEPTIONS, H_EXCEPTIONS);
+  Logger.log('Заголовок: ' + JSON.stringify(t.header));
+  t.rows.slice(-12).forEach(function (r) {
+    Logger.log(r.map(function (v) { return typeof v + ':' + String(v); }).join(' | '));
+  });
+  Logger.log('Прочитано: ' + JSON.stringify(readExceptions_().slice(-6)));
 }
