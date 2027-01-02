@@ -383,6 +383,14 @@ function publicAdmin_(a) {
   return { id: a.id, name: a.name, role: a.role, active: a.active, photo: a.photo || '', specialty: a.specialty || '' };
 }
 
+/* Список админов для ответов админке (владелец видит логин и active) */
+function adminsOut_() {
+  return readAdmins_().map(function (a) {
+    return { id: a.id, name: a.name, role: a.role, login: a.login, active: a.active,
+             photo: a.photo || '', specialty: a.specialty || '' };
+  });
+}
+
 /* ═══════════════════ PIN И ТОКЕНЫ ═══════════════════ */
 function newSalt_() {
   return Utilities.getUuid().replace(/-/g, '').slice(0, 16);
@@ -403,12 +411,28 @@ function newToken_() {
 /* ═══════════════════ СЕССИИ ═══════════════════ */
 function sessionsTable_() { return table_(SH_SESSIONS, H_SESSIONS); }
 
+/* Строка сессии пишется только через appendByHeader_ — порядок колонок листа не важен.
+   expires_at — целое число миллисекунд: Date в ячейке превращался в дату строкой и сессия «терялась». */
 function createSession_(adminId) {
   const token = newToken_();
-  const now = new Date();
-  const exp = new Date(now.getTime() + SETTINGS.SESSION_HOURS * 3600 * 1000);
-  sessionsTable_().sh.appendRow([token, adminId, exp, now]);
-  return { token: token, expires: exp };
+  const now = Date.now();
+  const exp = now + SETTINGS.SESSION_HOURS * 3600 * 1000;
+  const t = sessionsTable_();
+  appendByHeader_(t.sh, t.header, { token: token, admin_id: adminId, expires_at: exp, created_at: new Date(now) });
+  const iExp = t.header.indexOf('expires_at');
+  if (iExp >= 0) t.sh.getRange(t.sh.getLastRow(), iExp + 1).setNumberFormat('0');
+  return { token: token, expires: new Date(exp) };
+}
+
+/* expires_at может прийти Date, числом (мс или секунды), числовой строкой или датой словами */
+function sessionExpMs_(v) {
+  if (v === null || v === undefined || v === '') return 0;
+  if (Object.prototype.toString.call(v) === '[object Date]') return v.getTime();
+  if (typeof v === 'number') return v < 1e12 ? Math.round(v * 1000) : v;
+  const s = String(v).trim();
+  if (/^\d+(\.\d+)?$/.test(s)) { const n = Number(s); return n < 1e12 ? Math.round(n * 1000) : n; }
+  const t = Date.parse(s);
+  return isNaN(t) ? 0 : t;
 }
 
 function getSession_(token) {
@@ -419,10 +443,7 @@ function getSession_(token) {
   for (let i = 0; i < t.rows.length; i++) {
     const o = obj_(t.header, t.rows[i]);
     if (String(o.token || '').trim() !== tok) continue;
-    let exp = 0;
-    if (o.expires_at instanceof Date) exp = o.expires_at.getTime();
-    else if (typeof o.expires_at === 'number') exp = o.expires_at;
-    else exp = Date.parse(String(o.expires_at || '')) || 0;
+    const exp = sessionExpMs_(o.expires_at);
     if (!exp || exp <= now) return null;
     const a = findAdminById_(String(o.admin_id || '').trim());
     if (!a || !a.active) return null;
@@ -434,12 +455,11 @@ function getSession_(token) {
 function deleteSession_(token) {
   const tok = String(token || '').trim();
   if (!tok) return false;
-  const sh = sessionsTable_().sh;
-  const last = sh.getLastRow();
-  if (last < 2) return false;
-  const vals = sh.getRange(2, 1, last - 1, 1).getValues();
-  for (let i = vals.length - 1; i >= 0; i--) {
-    if (String(vals[i][0] || '').trim() === tok) { sh.deleteRow(i + 2); return true; }
+  const t = sessionsTable_();
+  const iTok = t.header.indexOf('token');
+  if (iTok < 0) return false;
+  for (let i = t.rows.length - 1; i >= 0; i--) {
+    if (String(t.rows[i][iTok] || '').trim() === tok) { t.sh.deleteRow(i + 2); return true; }
   }
   return false;
 }
@@ -447,13 +467,12 @@ function deleteSession_(token) {
 function deleteSessionsForAdmin_(adminId) {
   const id = String(adminId || '').trim();
   if (!id) return 0;
-  const sh = sessionsTable_().sh;
-  const last = sh.getLastRow();
-  if (last < 2) return 0;
-  const vals = sh.getRange(2, 1, last - 1, 2).getValues();
+  const t = sessionsTable_();
+  const iAdm = t.header.indexOf('admin_id');
+  if (iAdm < 0) return 0;
   let n = 0;
-  for (let i = vals.length - 1; i >= 0; i--) {
-    if (String(vals[i][1] || '').trim() === id) { sh.deleteRow(i + 2); n++; }
+  for (let i = t.rows.length - 1; i >= 0; i--) {
+    if (String(t.rows[i][iAdm] || '').trim() === id) { t.sh.deleteRow(i + 2); n++; }
   }
   return n;
 }
@@ -795,16 +814,13 @@ function handleAdmin_(s, p) {
   const st = readSettings_();
   const defSlots = parseSlots_(st.default_slots);
 
-  let bookings, exceptions, adminsOut = null, settingsOut = null;
+  let bookings, exceptions, adminsList = null, settingsOut = null;
 
   if (s.role === ROLE_OWNER) {
     /* Владелец всегда получает ВСЁ: фильтрация по выбранному мастеру — на фронтенде */
     bookings = allB;
     exceptions = allE;
-    adminsOut = allA.map(function (a) {
-      return { id: a.id, name: a.name, role: a.role, login: a.login, active: a.active,
-               photo: a.photo || '', specialty: a.specialty || '' };
-    });
+    adminsList = adminsOut_();
     settingsOut = st;
   } else {
     bookings = allB.filter(function (b) { return b.admin_id === s.adminId; });
@@ -814,7 +830,7 @@ function handleAdmin_(s, p) {
   return {
     ok: true,
     me: { id: s.adminId, name: s.admin.name, role: s.role },
-    admins: adminsOut,
+    admins: adminsList,
     settings: settingsOut,
     bookings: bookings,
     exceptions: exceptions,
@@ -993,7 +1009,12 @@ function addAdmin_(s, p) {
     role: ROLE_ADMIN, active: 1, created_at: new Date(), photo: photo, specialty: specialty
   });
   audit_(s.adminId, 'addAdmin', id, login);
-  return { ok: true, admin: { id: id, login: login, name: name, role: ROLE_ADMIN, active: true, photo: photo, specialty: specialty } };
+  /* сессии владельца не трогаем — возвращаем актуальный список админов */
+  return {
+    ok: true,
+    admin: { id: id, login: login, name: name, role: ROLE_ADMIN, active: true, photo: photo, specialty: specialty },
+    admins: adminsOut_()
+  };
 }
 
 function updateAdmin_(s, p) {
@@ -1052,9 +1073,10 @@ function updateAdmin_(s, p) {
 
   const deactivated = p.active !== undefined && !p.active;
   let killed = 0;
+  /* удаляем сессии ТОЛЬКО у целевого админа; сессия владельца остаётся */
   if (pinChanged || deactivated) killed = deleteSessionsForAdmin_(id);
   audit_(s.adminId, 'updateAdmin', id, (pinChanged ? 'pin ' : '') + (deactivated ? 'off' : ''));
-  return { ok: true, id: id, sessionsKilled: killed };
+  return { ok: true, id: id, sessionsKilled: killed, admins: adminsOut_() };
 }
 
 function deleteAdmin_(s, p) {
@@ -1085,7 +1107,7 @@ function deleteAdmin_(s, p) {
   writeExceptions_(keep);
 
   audit_(s.adminId, 'deleteAdmin', id, cur.login || '');
-  return { ok: true, futureBookings: future, removedExceptions: removed };
+  return { ok: true, futureBookings: future, removedExceptions: removed, admins: adminsOut_() };
 }
 
 /* ═══════════════════ АУДИТ И УВЕДОМЛЕНИЕ ═══════════════════ */
@@ -1194,7 +1216,7 @@ function testSetup() {
   const e = readExceptions_();
   Logger.log('Исключений: ' + e.length + ', без admin_id: ' + e.filter(function (x) { return !x.admin_id; }).length);
   const s = sessionsTable_();
-  Logger.log('Сессий: ' + Math.max(0, s.rows.length));
+  Logger.log('Сессий: ' + s.rows.length);
   const st = readSettings_();
   Logger.log('Настроек: ' + Object.keys(st).length + ' (default_slots=' + st.default_slots.slice(0, 40) + '…)');
 }
