@@ -14,7 +14,8 @@
  *               createBooking, deleteAdmin, getSettings, saveSettings, updateOwnProfile
  *
  * Профиль мастера (лист Admins): photo, specialty, role_title, services, works.
- * Функции профиля (нормализация, updateOwnProfile_) — в файле Profile.gs.
+ * Работы мастера — отдельный лист Works (id, admin_id, photo, sort, created_at).
+ * Функции профиля (нормализация, updateOwnProfile_, работы) — в файле Profile.gs.
  * Настройки сайта: лист Settings (key/value), см. DEFAULT_SETTINGS_.
  */
 
@@ -261,6 +262,8 @@ function ensureSchema_() {
   /* профиль мастера: photo, specialty, role_title, services, works */
   ensureColumns_(sheet_(SH_ADMINS, H_ADMINS), ADMIN_EXTRA);
   ensureColumns_(sheet_(SH_SETTINGS, H_SETTINGS), ['key', 'value']);
+  /* работы мастера — отдельный лист (в одной ячейке таблицы не больше 50 000 знаков) */
+  sheet_(SH_WORKS, H_WORKS);
 }
 
 function setupOwnerWithPin(pin) {
@@ -367,7 +370,7 @@ function adminFromRow_(h, r) {
     specialty: normSpecialty_(o.specialty),
     role_title: normRoleTitle_(o.role_title),
     services: normServices_(o.services),
-    works: normWorks_(o.works)
+    works: worksArr_(o.works)
   };
 }
 
@@ -393,18 +396,21 @@ function publicAdmin_(a) {
     id: a.id, name: a.name, role: a.role, active: a.active,
     photo: a.photo || '', specialty: a.specialty || '',
     role_title: a.role_title || 'Стилист',
-    services: servicesArr_(a.services), works: worksArr_(a.works)
+    services: servicesArr_(a.services), works: worksFor_(a.id)
   };
 }
 
-/* Список админов для админки (владелец видит логин, active и тексты профиля) */
+/* Список админов для админки (владелец видит логин, active и тексты профиля).
+   works — строка (по строке на картинку): так удобно показывать в поле и править. */
 function adminsOut_() {
+  const wm = worksMap_();
   return readAdmins_().map(function (a) {
+    const list = (wm[a.id] && wm[a.id].length) ? wm[a.id] : worksArr_(a.works);
     return {
       id: a.id, name: a.name, role: a.role, login: a.login, active: a.active,
       photo: a.photo || '', specialty: a.specialty || '',
       role_title: a.role_title || 'Стилист',
-      services: a.services || '', works: a.works || ''
+      services: a.services || '', works: list.join('\n')
     };
   });
 }
@@ -571,11 +577,16 @@ function publicSettings_() {
 }
 
 /* ═══════════════════ ПУБЛИЧНЫЕ ═══════════════════ */
-/* Список мастеров для сайта: с подписью роли, услугами и работами */
+/* Список мастеров для сайта: с подписью роли, услугами и работами.
+   Работы читаем один раз (worksMap_) — чтобы не открывать лист Works на каждого мастера. */
 function publicMasters_() {
+  const wm = worksMap_();
   const list = readAdmins_()
     .filter(function (a) { return a.active && a.role === ROLE_ADMIN; })
-    .map(function (a) { return profileOut_(a); });
+    .map(function (a) {
+      const w = (wm[a.id] && wm[a.id].length) ? wm[a.id] : worksArr_(a.works);
+      return profileOut_(a, w);
+    });
   return { ok: true, masters: list };
 }
 
@@ -681,7 +692,7 @@ function publicSchedule_(p) {
     .map(function (b) { return { date: b.date, time: b.time }; });
   return {
     ok: true,
-    admin: profileOut_(a),
+    admin: profileOut_(a, worksFor_(a.id)),
     exceptions: exc,
     busy: busy,
     daysAhead: SETTINGS.DAYS_AHEAD,
@@ -847,7 +858,7 @@ function handleAdmin_(s, p) {
     ok: true,
     me: { id: s.adminId, name: s.admin.name, role: s.role, login: s.admin.login },
     /* свой профиль — для вкладки «Мой профиль» (услуги, работы, фото) */
-    profile: profileOut_(s.admin),
+    profile: profileOut_(s.admin, worksFor_(s.adminId)),
     admins: adminsList,
     settings: settingsOut,
     bookings: bookings,
@@ -1023,13 +1034,16 @@ function addAdmin_(s, p) {
   appendByHeader_(t.sh, t.header, {
     id: id, login: login, pin_hash: hashPin_(pin, salt), salt: salt, name: name,
     role: ROLE_ADMIN, active: 1, created_at: new Date(), photo: photo, specialty: specialty,
-    role_title: normRoleTitle_(p.role_title), services: normServices_(p.services), works: normWorks_(p.works)
+    role_title: normRoleTitle_(p.role_title), services: normServices_(p.services), works: ''
   });
+  /* работы — в лист Works */
+  if (p.works !== undefined) setWorks_(id, normWorks_(p.works));
+
   audit_(s.adminId, 'addAdmin', id, login);
   return {
     ok: true,
     admin: { id: id, login: login, name: name, role: ROLE_ADMIN, active: true, photo: photo, specialty: specialty,
-             role_title: normRoleTitle_(p.role_title), services: normServices_(p.services), works: normWorks_(p.works) },
+             role_title: normRoleTitle_(p.role_title), services: normServices_(p.services), works: worksFor_(id) },
     admins: adminsOut_()
   };
 }
@@ -1062,7 +1076,7 @@ function updateAdmin_(s, p) {
     if (iSpec >= 0) t.sh.getRange(rowNum, iSpec + 1).setValue(normSpecialty_(p.specialty));
   }
 
-  /* подпись роли, услуги и цены, работы — текстовые колонки */
+  /* подпись роли, услуги и цены — текстовые колонки */
   function putText(col, val) {
     const i = hdr.indexOf(col);
     if (i < 0) return;
@@ -1072,11 +1086,16 @@ function updateAdmin_(s, p) {
   }
   if (p.role_title !== undefined) putText('role_title', normRoleTitle_(p.role_title));
   if (p.services !== undefined) putText('services', normServices_(p.services));
+
+  /* работы мастера — отдельный лист Works (в одной ячейке таблицы не больше 50 000 знаков) */
   if (p.works !== undefined) {
-    const raw = String(p.works === null ? '' : p.works);
-    const w = normWorks_(raw);
-    if (raw.trim() && !w) return { ok: false, error: 'VALIDATION', message: 'Работы: нужны ссылки http(s) или картинки из админки' };
-    putText('works', w);
+    const want = splitWorks_(p.works);
+    const list = normWorks_(p.works);
+    if (want.length && !list.length) {
+      return { ok: false, error: 'VALIDATION', message: 'Работы: нужны ссылки http(s) или картинки из админки (до 8 штук)' };
+    }
+    setWorks_(id, list);
+    putText('works', '');          /* старую колонку больше не используем */
   }
 
   if (p.photo !== undefined) {
@@ -1139,6 +1158,7 @@ function deleteAdmin_(s, p) {
 
   t.sh.deleteRow(rowNum);
   deleteSessionsForAdmin_(id);
+  try { setWorks_(id, []); } catch (e) {}      /* работы мастера — тоже удаляем */
 
   const all = readExceptions_();
   const keep = all.filter(function (e) { return e.admin_id !== id; });
@@ -1253,7 +1273,7 @@ function testSetup() {
       ' · specialty=' + (a.specialty || '—') +
       ' · photo=' + (a.photo ? 'есть' : 'нет') +
       ' · услуг=' + servicesArr_(a.services).length +
-      ' · работ=' + worksArr_(a.works).length);
+      ' · работ=' + worksFor_(a.id).length);
   });
   const b = readBookings_();
   Logger.log('Записей: ' + b.length + ', без admin_id: ' + b.filter(function (x) { return !x.admin_id; }).length);
@@ -1263,6 +1283,8 @@ function testSetup() {
   Logger.log('Сессий: ' + s.rows.length);
   const st = readSettings_();
   Logger.log('Настроек: ' + Object.keys(st).length + ' (default_slots=' + st.default_slots.slice(0, 40) + '…)');
+  const w = worksMap_();
+  Logger.log('Мастеров с работами: ' + Object.keys(w).length);
 }
 
 function debugExceptions() {
@@ -1272,4 +1294,17 @@ function debugExceptions() {
     Logger.log(r.map(function (v) { return typeof v + ':' + String(v); }).join(' | '));
   });
   Logger.log('Прочитано: ' + JSON.stringify(readExceptions_().slice(-6)));
+}
+
+/* Диагностика работ: сколько строк в листе Works и какие у них длины */
+function debugWorks() {
+  const t = worksTable_();
+  Logger.log('Заголовок Works: ' + JSON.stringify(t.header) + ', строк: ' + t.rows.length);
+  t.rows.forEach(function (r, i) {
+    const o = obj_(t.header, r);
+    const s = String(o.photo || '');
+    Logger.log((i + 2) + ' · admin=' + o.admin_id + ' · sort=' + o.sort + ' · длина=' + s.length +
+      ' · начало=' + s.slice(0, 40));
+  });
+  Logger.log('Карта работ: ' + JSON.stringify(Object.keys(worksMap_())));
 }
