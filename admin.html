@@ -25,6 +25,8 @@
   .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#1a1206}
   .btn-ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
   .btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
+  .btn-danger{background:transparent;color:#ff6b6b;border:1px solid rgba(255,107,107,.45)}
+  .btn-danger:hover{border-color:#ff6b6b;background:rgba(255,107,107,.08)}
   .btn-sm{padding:6px 10px;font-size:13px}
   select.btn{padding:8px 12px}
 
@@ -72,9 +74,11 @@
   .bk small{display:block;color:var(--muted);font-size:12px}
   .empty{color:var(--muted);font-size:14px;padding:10px 0}
   .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:600}
-  .field input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--text);font-family:inherit;font-size:14px;outline:none}
-  .field input:focus{border-color:var(--accent)}
+  .field input,.field textarea{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--text);font-family:inherit;font-size:14px;outline:none}
+  .field textarea{min-height:90px;resize:vertical}
+  .field input:focus,.field textarea:focus{border-color:var(--accent)}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 
   /* аналитика */
   .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
@@ -108,6 +112,7 @@
     .kpi{grid-template-columns:repeat(2,1fr)}
     .bars{grid-template-columns:1fr}
   }
+  @media(max-width:600px){.grid2{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -143,6 +148,7 @@
       <button class="tab on" data-tab="cal">Календарь</button>
       <button class="tab" data-tab="an">Аналитика</button>
       <button class="tab" data-tab="adm" id="tab-adm" hidden>Администраторы</button>
+      <button class="tab" data-tab="set" id="tab-set" hidden>Настройки сайта</button>
     </div>
 
     <!-- календарь -->
@@ -164,13 +170,14 @@
     <!-- аналитика -->
     <section id="analytics-view" class="hidden">
       <div class="tabs" id="an-periods">
-        <button class="tab" data-period="7">7 дней</button>
+        <button class="tab" data-period="7">Неделя</button>
         <button class="tab on" data-period="30">30 дней</button>
-        <button class="tab" data-period="month">Этот месяц</button>
+        <button class="tab" data-period="month">Месяц</button>
         <button class="tab" data-period="future">Будущие</button>
         <button class="tab" data-period="all">Всё время</button>
       </div>
       <div class="kpi" id="an-kpis"></div>
+      <div class="card" id="an-masters-card" hidden style="margin-bottom:16px"><h3>По мастерам</h3><div id="an-masters"></div></div>
       <div class="bars">
         <div class="card"><h3>По дням недели</h3><div id="an-dow"></div></div>
         <div class="card"><h3>Популярные слоты</h3><div id="an-slots"></div></div>
@@ -221,6 +228,57 @@
 
       <div class="card"><h3>Администраторы</h3><div id="adm-list"></div></div>
     </section>
+
+    <!-- настройки сайта (только владелец) -->
+    <section id="settings-view" class="hidden">
+      <div class="card">
+        <h3>Тексты сайта</h3>
+        <div class="grid2">
+          <div class="field"><label>Заголовок, строка 1</label><input id="set-hero-line1"></div>
+          <div class="field"><label>Заголовок, строка 2</label><input id="set-hero-line2"></div>
+        </div>
+        <div class="field" style="margin-bottom:10px"><label>Бейдж в шапке</label><input id="set-hero-badge"></div>
+        <div class="field" style="margin-bottom:10px"><label>Подзаголовок</label><textarea id="set-hero-lead"></textarea></div>
+
+        <h3>Баннер скидки</h3>
+        <div class="grid2">
+          <div class="field"><label>Заголовок</label><input id="set-promo-title"></div>
+          <div class="field"><label>Подпись</label><input id="set-promo-sub"></div>
+          <div class="field"><label>Время на бейдже</label><input id="set-promo-time"></div>
+          <div class="field"><label>Подпись времени</label><input id="set-promo-time-label"></div>
+        </div>
+
+        <h3>Цифры на главной</h3>
+        <div class="grid2">
+          <div class="field"><label>1 — число</label><input id="set-stat1-num"></div>
+          <div class="field"><label>1 — подпись</label><input id="set-stat1-label"></div>
+          <div class="field"><label>2 — число</label><input id="set-stat2-num"></div>
+          <div class="field"><label>2 — подпись</label><input id="set-stat2-label"></div>
+          <div class="field"><label>3 — число</label><input id="set-stat3-num"></div>
+          <div class="field"><label>3 — подпись</label><input id="set-stat3-label"></div>
+        </div>
+
+        <h3>Контакты</h3>
+        <div class="grid2">
+          <div class="field"><label>Телефон</label><input id="set-phone"></div>
+          <div class="field"><label>Часы работы</label><input id="set-work-hours"></div>
+        </div>
+        <div class="field" style="margin-bottom:10px"><label>Адрес</label><input id="set-address"></div>
+
+        <h3>Прайс</h3>
+        <div class="grid2">
+          <div class="field"><label>Заголовок</label><input id="set-prices-title"></div>
+          <div class="field"><label>Подзаголовок</label><input id="set-prices-sub"></div>
+        </div>
+        <div class="field" style="margin-bottom:10px"><label>Строки прайса: Категория | Услуга | Длительность | Цена</label><textarea id="set-prices-text" style="min-height:180px"></textarea></div>
+
+        <h3>Время по умолчанию</h3>
+        <div class="field" style="margin-bottom:10px"><label>Через запятую (кнопка «Обычное время»)</label><input id="set-default-slots"></div>
+
+        <div class="row"><button class="btn btn-primary" id="set-save">Сохранить настройки</button></div>
+        <div class="msg" id="set-msg"></div>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -235,7 +293,8 @@
 
   var token = sessionStorage.getItem('so_admin_token') || '';
   var me = null, admins = [], ownerViewId = '';
-  var bookings = [], exceptions = {};
+  var bookings = [], exceptionsByAdmin = {};
+  var settings = {}, defaultSlots = [];
   var selFrom = '', selTo = '', view = null, timeDraft = '', timeTouched = false;
   var serverSkew = null, anPeriod = '30';
 
@@ -252,6 +311,13 @@
   function addDays(iso, n) { var p = iso.split('-'); var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)); return d.toISOString().slice(0, 10); }
   function fmtDay(iso) { var p = iso.split('-'); var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); return d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }); }
   function dowOf(iso) { var p = iso.split('-'); var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); var w = d.getUTCDay(); return w === 0 ? 7 : w; }
+
+  /* кто сейчас выбран: у владельца — селект ('' = все мастера), у админа — он сам */
+  function targetId() { return me && me.role === 'owner' ? (ownerViewId || '') : (me ? me.id : ''); }
+  function excMap(adminId) { return exceptionsByAdmin[adminId] || {}; }
+  function daySlotsFor(adminId, iso) { var e = excMap(adminId)[iso]; return e && e.on ? (e.slots || []) : []; }
+  function isOpenFor(adminId, iso) { var e = excMap(adminId)[iso]; return !!(e && e.on && (e.slots || []).length); }
+  function masterName(id) { var a = admins.filter(function (x) { return x.id === id; })[0]; return a ? a.name : ''; }
 
   function toast(text, kind) {
     var t = $('toast');
@@ -295,8 +361,8 @@
     return out;
   }
   function slotsToString(a) { return (a || []).join(', '); }
-  function daySlots(iso) { var e = exceptions[iso]; return e && e.on ? (e.slots || []) : []; }
-  function isOpen(iso) { var e = exceptions[iso]; return !!(e && e.on && (e.slots || []).length); }
+  function daySlots(iso) { return daySlotsFor(targetId(), iso); }
+  function isOpen(iso) { return isOpenFor(targetId(), iso); }
 
   /* ── фото: сжатие загруженного файла в data URL ── */
   function shrinkImage(file, cb) {
@@ -343,17 +409,20 @@
     b.textContent = 'Вы вошли как: ' + me.name + ' · ' + (me.role === 'owner' ? 'владелец' : 'администратор');
     b.className = 'badge' + (me.role === 'owner' ? ' open' : '');
     $('tab-adm').hidden = me.role !== 'owner';
+    $('tab-set').hidden = me.role !== 'owner';
     $('owner-view').hidden = me.role !== 'owner';
   }
 
   function doLogout(reason) {
     var t = token;
     token = ''; me = null; admins = []; ownerViewId = '';
-    bookings = []; exceptions = {}; selFrom = ''; selTo = ''; timeDraft = ''; timeTouched = false;
+    bookings = []; exceptionsByAdmin = {}; settings = {}; defaultSlots = [];
+    selFrom = ''; selTo = ''; timeDraft = ''; timeTouched = false;
     sessionStorage.removeItem('so_admin_token');
     $('admin-screen').classList.add('hidden');
     $('login-screen').classList.remove('hidden');
-    $('me-badge').hidden = true; $('owner-view').hidden = true; $('tab-adm').hidden = true;
+    $('me-badge').hidden = true; $('owner-view').hidden = true;
+    $('tab-adm').hidden = true; $('tab-set').hidden = true;
     $('day-card').innerHTML = '<div class="empty">Выберите день в календаре</div>';
     $('cal-grid').innerHTML = '';
     if (reason) { var m = $('login-msg'); m.className = 'msg show err'; m.textContent = reason; }
@@ -381,7 +450,6 @@
       $('pin').value = '';
       $('login-screen').classList.add('hidden');
       $('admin-screen').classList.remove('hidden');
-      syncTime(d.time);
       showMeBadge();
       selFrom = ''; selTo = ''; view = firstOfMonth(serverNow());
       load().catch(function (err) { toast('Не удалось загрузить: ' + err.message, 'err'); });
@@ -398,14 +466,20 @@
   function load() {
     if (!token) return Promise.resolve();
     $('refresh-btn').disabled = true;
-    var params = { action: 'admin', token: token };
-    if (me && me.role === 'owner' && ownerViewId) params.admin_id = ownerViewId;
-    return apiGet(params).then(function (d) {
+    return apiGet({ action: 'admin', token: token }).then(function (d) {
       $('refresh-btn').disabled = false;
       if (d && (d.error === 'AUTH' || d.error === 'AUTH_BLOCKED')) { doLogout(d.message || 'Сессия истекла — войдите снова.'); throw new Error(d.message || 'нужно войти заново'); }
       if (!d || !d.ok) throw new Error((d && d.message) || 'сервер отклонил запрос');
       if (d.me) { me = d.me; showMeBadge(); }
-      if (me && me.role === 'owner') { admins = d.admins || []; renderOwnerSelect(); }
+      defaultSlots = d.defaultSlots || [];
+      if (me && me.role === 'owner') {
+        admins = d.admins || [];
+        settings = d.settings || {};
+        if (ownerViewId && !admins.some(function (a) { return a.id === ownerViewId && a.role === 'admin'; })) ownerViewId = '';
+        renderOwnerSelect();
+      } else {
+        settings = {};
+      }
       applyData(d);
       return d;
     }).catch(function (err) { $('refresh-btn').disabled = false; throw err; });
@@ -414,33 +488,41 @@
   function applyData(d) {
     syncTime(d.time);
     bookings = d.bookings || [];
-    exceptions = {};
-    (d.exceptions || []).forEach(function (x) { exceptions[x.date] = { on: !!x.on, slots: normSlots(x.slots), note: x.note || '' }; });
+    exceptionsByAdmin = {};
+    (d.exceptions || []).forEach(function (x) {
+      var aid = String(x.admin_id || '').trim();
+      if (!aid && me && me.role !== 'owner') aid = me.id;
+      if (!aid) return;
+      if (!exceptionsByAdmin[aid]) exceptionsByAdmin[aid] = {};
+      exceptionsByAdmin[aid][x.date] = { on: !!x.on, slots: normSlots(x.slots), note: x.note || '' };
+    });
     if (!selFrom) { selFrom = todayIso(); selTo = selFrom; }
     if (!view) view = firstOfMonth(serverNow());
-    if (selFrom === selTo && !timeTouched) timeDraft = slotsToString(daySlots(selFrom));
+    if (selFrom === selTo && !timeTouched) timeDraft = slotsToString(daySlotsFor(targetId(), selFrom));
     renderCalendar(); renderDay(); renderAnalytics();
+    if ($('settings-view') && !$('settings-view').classList.contains('hidden')) renderSettingsForm();
   }
 
-  /* ── селектор владельца ── */
+  /* ── селектор владельца: только мастера (owner не в списке) ── */
   function renderOwnerSelect() {
     var sel = $('owner-view');
     if (!me || me.role !== 'owner') { sel.hidden = true; return; }
     sel.hidden = false;
-    sel.innerHTML = '<option value="">Все мастера</option>' + admins
-      .filter(function (a) { return a.role === 'admin' || a.active; })
+    var masters = admins.filter(function (a) { return a.role === 'admin'; });
+    sel.innerHTML = '<option value="">Все мастера</option>' + masters
       .map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.name) + (a.active ? '' : ' (выкл)') + '</option>'; })
       .join('');
     sel.value = ownerViewId;
   }
   $('owner-view').addEventListener('change', function () {
-    ownerViewId = this.value; selFrom = ''; selTo = ''; timeTouched = false;
-    load().catch(function (err) { toast('Не загрузилось: ' + err.message, 'err'); });
+    ownerViewId = this.value; timeTouched = false; timeDraft = '';
+    renderCalendar(); renderDay(); renderAnalytics();
   });
 
   /* ── календарь ── */
   function renderCalendar() {
     var y = view.getFullYear(), m = view.getMonth();
+    var target = targetId();
     $('month-label').textContent = view.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
     var first = new Date(y, m, 1), start = (first.getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
     var prevDays = new Date(y, m, 0).getDate();
@@ -452,8 +534,11 @@
       if (i < start) { dayNum = prevDays - start + i + 1; iso = isoOf(new Date(y, m - 1, dayNum)); other = true; }
       else if (i >= start + days) { dayNum = i - start - days + 1; iso = isoOf(new Date(y, m + 1, dayNum)); other = true; }
       else { dayNum = i - start + 1; iso = isoOf(new Date(y, m, dayNum)); }
-      var cnt = bookings.filter(function (b) { return b.date === iso && b.status !== 'cancelled'; }).length;
-      var cls = 'cal-day' + (other ? ' other' : '') + (iso === today ? ' today' : '') + (iso === selFrom ? ' sel' : '') + (isOpen(iso) ? ' open' : ' closed');
+      var cnt = bookings.filter(function (b) {
+        return b.date === iso && b.status !== 'cancelled' && (!target || b.admin_id === target);
+      }).length;
+      var cls = 'cal-day' + (other ? ' other' : '') + (iso === today ? ' today' : '') + (iso === selFrom ? ' sel' : '');
+      if (target) cls += isOpenFor(target, iso) ? ' open' : ' closed';
       html += '<button class="' + cls + '" data-day="' + iso + '">' + dayNum + (cnt ? '<span class="cnt">' + cnt + '</span>' : '') + '</button>';
     }
     $('cal-grid').innerHTML = html;
@@ -471,14 +556,47 @@
   $('next-month').addEventListener('click', function () { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); renderCalendar(); });
   $('cal-today').addEventListener('click', function () { view = firstOfMonth(serverNow()); selFrom = todayIso(); selTo = selFrom; timeTouched = false; timeDraft = slotsToString(daySlots(selFrom)); renderCalendar(); renderDay(); });
 
+  /* ── список записей дня ── */
+  function bookingsHtml(list, withMaster) {
+    if (!list.length) return '<div class="empty">Записей на этот день нет</div>';
+    return list.map(function (b) {
+      var can = me && (me.role === 'owner' || b.admin_id === me.id);
+      var canc = b.status === 'cancelled';
+      var mname = withMaster ? masterName(b.admin_id) : '';
+      return '<div class="bk' + (canc ? ' cancel' : '') + '">' +
+        '<div><b>' + esc(b.time) + ' · ' + esc(b.name) + (mname ? ' · ' + esc(mname) : '') + '</b>' +
+        '<small>' + esc(b.contact) + (b.comment ? ' · ' + esc(b.comment) : '') + (canc ? ' · отменена' : '') + '</small></div>' +
+        (can ? '<button class="btn btn-ghost btn-sm" data-act="' + (canc ? 'restore' : 'cancel') + '" data-id="' + esc(b.id) + '">' + (canc ? '↺' : '✕') + '</button>' : '') +
+        '</div>';
+    }).join('');
+  }
+
+  function bindBookingButtons(box) {
+    box.querySelectorAll('[data-act]').forEach(function (btn) {
+      btn.addEventListener('click', function () { setBookingStatus(btn.dataset.act, btn.dataset.id, btn); });
+    });
+  }
+
   /* ── панель дня ── */
   function renderDay() {
     var box = $('day-card');
     if (!selFrom) { box.innerHTML = '<div class="empty">Выберите день в календаре</div>'; return; }
-    var list = bookings.filter(function (b) { return b.date === selFrom; });
+    var target = targetId();
+    var list = bookings.filter(function (b) { return b.date === selFrom && (!target || b.admin_id === target); });
     var multi = selTo && selTo !== selFrom;
     var h = '<div class="day-title">' + esc(fmtDay(selFrom)) + (multi ? ' — ' + esc(fmtDay(selTo)) : '') + '</div>';
-    if (isOpen(selFrom)) h += '<div class="slots-line">' + daySlots(selFrom).map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join('') + '</div>';
+
+    /* owner и «Все мастера»: без редактора графика и без формы добавления */
+    if (!target) {
+      h += '<div class="empty">Выберите мастера в списке сверху, чтобы настроить его график и добавлять записи</div>';
+      h += '<h3 style="margin-top:14px">Записи</h3>' + bookingsHtml(list, true);
+      box.innerHTML = h;
+      bindBookingButtons(box);
+      return;
+    }
+
+    var slots = daySlotsFor(target, selFrom);
+    if (slots.length) h += '<div class="slots-line">' + slots.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join('') + '</div>';
     else h += '<div class="empty">Выходной</div>';
 
     h += '<div class="row"><div class="field" style="flex:1 1 220px"><label>Время приёма (через запятую)</label>' +
@@ -486,46 +604,75 @@
     h += '<div class="row">' +
          '<button class="btn btn-primary" id="d-save">Сохранить время</button>' +
          '<button class="btn btn-ghost" id="d-close">Выходной</button>' +
-         '<button class="btn btn-ghost" id="d-clear">Снять</button></div>';
+         '<button class="btn btn-ghost" id="d-clear">Снять</button>' +
+         '<button class="btn btn-ghost" id="d-default">Обычное время</button></div>';
 
-    if (list.length) {
-      h += '<h3 style="margin-top:14px">Записи</h3>';
-      list.forEach(function (b) {
-        var can = me && (me.role === 'owner' || b.admin_id === me.id);
-        var canc = b.status === 'cancelled';
-        h += '<div class="bk' + (canc ? ' cancel' : '') + '">' +
-             '<div><b>' + esc(b.time) + ' · ' + esc(b.name) + '</b>' +
-             '<small>' + esc(b.contact) + (b.comment ? ' · ' + esc(b.comment) : '') + (canc ? ' · отменена' : '') + '</small></div>' +
-             (can ? '<button class="btn btn-ghost btn-sm" data-act="' + (canc ? 'restore' : 'cancel') + '" data-id="' + esc(b.id) + '">' + (canc ? '↺' : '✕') + '</button>' : '') +
-             '</div>';
-      });
-    } else h += '<div class="empty" style="margin-top:12px">Записей на этот день нет</div>';
+    h += '<h3 style="margin-top:14px">Добавить запись</h3>' +
+         '<div class="row">' +
+         '<div class="field" style="flex:0 1 90px"><label>Время</label><input id="nb-time" placeholder="10:00" maxlength="5"></div>' +
+         '<div class="field" style="flex:1 1 140px"><label>Имя</label><input id="nb-name" maxlength="60"></div>' +
+         '<div class="field" style="flex:1 1 150px"><label>Телефон</label><input id="nb-phone" inputmode="tel" maxlength="20"></div>' +
+         '<div class="field" style="flex:1 1 150px"><label>Комментарий</label><input id="nb-comment" maxlength="200"></div>' +
+         '<button class="btn btn-primary" id="nb-add">Добавить запись</button></div>';
+
+    h += '<h3 style="margin-top:14px">Записи</h3>' + bookingsHtml(list, false);
     box.innerHTML = h;
 
     var inp = $('d-time');
     if (inp) inp.addEventListener('input', function () { timeDraft = this.value; timeTouched = true; });
-    if ($('d-save')) $('d-save').addEventListener('click', function () { saveException(selFrom, selTo || selFrom, 'open', $('d-time').value); });
-    if ($('d-close')) $('d-close').addEventListener('click', function () { saveException(selFrom, selTo || selFrom, 'closed', ''); });
-    if ($('d-clear')) $('d-clear').addEventListener('click', function () { saveException(selFrom, selTo || selFrom, 'clear', ''); });
-    box.querySelectorAll('[data-act]').forEach(function (btn) {
-      btn.addEventListener('click', function () { setBookingStatus(btn.dataset.act, btn.dataset.id, btn); });
+    $('d-save').addEventListener('click', function () { saveException(selFrom, selTo || selFrom, 'open', $('d-time').value); });
+    $('d-close').addEventListener('click', function () { saveException(selFrom, selTo || selFrom, 'closed', ''); });
+    $('d-clear').addEventListener('click', function () { saveException(selFrom, selTo || selFrom, 'clear', ''); });
+    $('d-default').addEventListener('click', function () {
+      if (!defaultSlots.length) { toast('Нет стандартных слотов — задайте их в настройках', 'err'); return; }
+      saveException(selFrom, selTo || selFrom, 'open', defaultSlots.join(', '));
     });
+    $('nb-add').addEventListener('click', addBooking);
+    bindBookingButtons(box);
+  }
+
+  function addBooking() {
+    var target = targetId();
+    if (!target) { toast('Выберите мастера', 'err'); return; }
+    var time = normSlots([$('nb-time').value])[0] || '';
+    if (!time) { toast('Время в формате 10:00', 'err'); return; }
+    var btn = $('nb-add'); btn.disabled = true;
+    apiPost({
+      action: 'createBooking', token: token, admin_id: target, date: selFrom,
+      time: time, name: $('nb-name').value.trim(), contact: $('nb-phone').value.trim(),
+      comment: $('nb-comment').value.trim()
+    }).then(function (d) {
+      btn.disabled = false;
+      if (!d || !d.ok) {
+        if (d && (d.error === 'AUTH' || d.error === 'AUTH_BLOCKED')) return doLogout(d.message || 'Войдите снова');
+        toast((d && d.message) || 'Не удалось добавить запись', 'err'); return;
+      }
+      toast('Запись добавлена', 'ok');
+      $('nb-time').value = ''; $('nb-name').value = ''; $('nb-phone').value = ''; $('nb-comment').value = '';
+      load().catch(function () {});
+    }).catch(function (err) { btn.disabled = false; toast('Нет связи: ' + err.message, 'err'); });
   }
 
   function saveException(from, to, mode, slots) {
     if (!token) return;
+    var target = targetId();
+    if (!target) { toast('Выберите мастера', 'err'); return; }
     var norm = normSlots(slots);
     if (mode === 'open' && !norm.length) { toast('Впишите время, например 10:00, 11:30', 'err'); return; }
-    apiPost({ action: 'saveExceptions', token: token, from: from, to: to, mode: mode, slots: mode === 'open' ? norm.join(', ') : '' })
+    apiPost({ action: 'saveExceptions', token: token, admin_id: target, from: from, to: to, mode: mode, slots: mode === 'open' ? norm.join(', ') : '' })
       .then(function (d) {
         if (!d || !d.ok) {
           if (d && (d.error === 'AUTH' || d.error === 'AUTH_BLOCKED')) return doLogout(d.message || 'Войдите снова');
           toast('Не сохранилось: ' + ((d && d.message) || 'сервер отклонил запрос'), 'err'); return;
         }
-        exceptions = {};
-        (d.exceptions || []).forEach(function (x) { exceptions[x.date] = { on: !!x.on, slots: normSlots(x.slots), note: x.note || '' }; });
+        exceptionsByAdmin = {};
+        (d.exceptions || []).forEach(function (x) {
+          var aid = String(x.admin_id || '').trim() || target;
+          if (!exceptionsByAdmin[aid]) exceptionsByAdmin[aid] = {};
+          exceptionsByAdmin[aid][x.date] = { on: !!x.on, slots: normSlots(x.slots), note: x.note || '' };
+        });
         timeTouched = false;
-        timeDraft = slotsToString(daySlots(from));
+        timeDraft = selFrom === selTo ? slotsToString(daySlotsFor(target, from)) : timeDraft;
         toast(mode === 'clear' ? 'Отметка снята' : (mode === 'open' ? 'Дни открыты для записи' : 'Отмечено как выходной'), 'ok');
         renderCalendar(); renderDay(); renderAnalytics();
       })
@@ -565,23 +712,32 @@
 
   function renderAnalytics() {
     var r = periodRange();
-    var all = bookings || [];
+    var target = targetId();
+    var all = (bookings || []).filter(function (b) { return !target || b.admin_id === target; });
     var inR = all.filter(function (b) { return b.date >= r.from && b.date <= r.to; });
     var active = inR.filter(function (b) { return b.status !== 'cancelled'; });
     var canc = inR.filter(function (b) { return b.status === 'cancelled'; });
 
+    /* открытые окна: по выбранному мастеру, а у владельца «Все мастера» — сумма по всем мастерам */
     var openSlots = 0;
-    Object.keys(exceptions).forEach(function (d) {
-      if (d >= r.from && d <= r.to && isOpen(d)) openSlots += (exceptions[d].slots || []).length;
+    var excIds = target ? [target] : Object.keys(exceptionsByAdmin);
+    excIds.forEach(function (aid) {
+      var m = exceptionsByAdmin[aid] || {};
+      Object.keys(m).forEach(function (d) {
+        if (d >= r.from && d <= r.to && m[d].on) openSlots += (m[d].slots || []).length;
+      });
     });
     var loadPct = openSlots ? Math.round(active.length / openSlots * 100) : null;
-    var offSched = active.filter(function (b) { return !isOpen(b.date); }).length;
+    var offSched = active.filter(function (b) {
+      var m = exceptionsByAdmin[b.admin_id] || {};
+      var e = m[b.date];
+      return !(e && e.on && (e.slots || []).length);
+    }).length;
 
     var phones = {};
     all.forEach(function (b) { var p = String(b.contact || '').replace(/\D/g, '').slice(-10); if (p) phones[p] = (phones[p] || 0) + 1; });
     var uniq = Object.keys(phones).length;
     var repeat = Object.keys(phones).filter(function (p) { return phones[p] >= 2; }).length;
-
     var ahead = active.filter(function (b) { return b.date >= todayIso(); }).length;
 
     $('an-kpis').innerHTML =
@@ -591,6 +747,27 @@
       '<div><b>' + uniq + '</b><span>Клиентов · повторных ' + repeat + '</span></div>' +
       '<div><b>' + ahead + '</b><span>Записей впереди</span></div>' +
       '<div><b>' + active.filter(function (b) { return b.telegram || b.tgchat; }).length + '</b><span>С Telegram</span></div>';
+
+    /* аналитика по мастерам — только владелец */
+    var mcard = $('an-masters-card');
+    if (mcard) {
+      mcard.hidden = !(me && me.role === 'owner');
+      if (me && me.role === 'owner') {
+        var masters = admins.filter(function (a) { return a.role === 'admin'; });
+        $('an-masters').innerHTML = masters.length ? masters.map(function (a) {
+          var listA = bookings.filter(function (b) { return b.admin_id === a.id && b.date >= r.from && b.date <= r.to; });
+          var act = listA.filter(function (b) { return b.status !== 'cancelled'; }).length;
+          var cn = listA.length - act;
+          var open = 0;
+          var mm = exceptionsByAdmin[a.id] || {};
+          Object.keys(mm).forEach(function (d) { if (d >= r.from && d <= r.to && mm[d].on) open += (mm[d].slots || []).length; });
+          var lp = open ? Math.round(act / open * 100) + '%' : '—';
+          return '<div class="bar-row"><i>' + esc(a.name) + '</i><span class="bar"><b style="width:' +
+            (open ? Math.min(100, Math.round(act / open * 100)) : 0) + '%"></b></span><em>' + act + '/' + listA.length + '</em>' +
+            '<span style="width:130px;color:var(--muted);font-size:12px">отмен ' + cn + ' · ' + lp + '</span></div>';
+        }).join('') : '<div class="empty">Мастеров пока нет</div>';
+      }
+    }
 
     var dow = [0, 0, 0, 0, 0, 0, 0];
     active.forEach(function (b) { dow[dowOf(b.date) - 1]++; });
@@ -636,8 +813,52 @@
     $('calendar-view').classList.toggle('hidden', tab !== 'cal');
     $('analytics-view').classList.toggle('hidden', tab !== 'an');
     $('admins-view').classList.toggle('hidden', tab !== 'adm');
+    $('settings-view').classList.toggle('hidden', tab !== 'set');
     if (tab === 'an') renderAnalytics();
     if (tab === 'adm') renderAdmins();
+    if (tab === 'set') renderSettingsForm();
+  });
+
+  /* ── настройки сайта ── */
+  var SET_FIELDS = {
+    'set-hero-line1': 'hero_line1', 'set-hero-line2': 'hero_line2', 'set-hero-lead': 'hero_lead',
+    'set-hero-badge': 'hero_badge', 'set-promo-title': 'promo_title', 'set-promo-sub': 'promo_sub',
+    'set-promo-time': 'promo_time', 'set-promo-time-label': 'promo_time_label',
+    'set-stat1-num': 'stat1_num', 'set-stat1-label': 'stat1_label',
+    'set-stat2-num': 'stat2_num', 'set-stat2-label': 'stat2_label',
+    'set-stat3-num': 'stat3_num', 'set-stat3-label': 'stat3_label',
+    'set-phone': 'phone', 'set-address': 'address', 'set-work-hours': 'work_hours',
+    'set-prices-title': 'prices_title', 'set-prices-sub': 'prices_sub',
+    'set-prices-text': 'prices_text', 'set-default-slots': 'default_slots'
+  };
+
+  function renderSettingsForm() {
+    Object.keys(SET_FIELDS).forEach(function (id) {
+      var el = $(id);
+      if (el) el.value = settings[SET_FIELDS[id]] !== undefined ? settings[SET_FIELDS[id]] : '';
+    });
+  }
+
+  $('set-save').addEventListener('click', function () {
+    var btn = this; btn.disabled = true;
+    var msg = $('set-msg'); msg.className = 'msg'; msg.textContent = '';
+    var out = {};
+    Object.keys(SET_FIELDS).forEach(function (id) {
+      var el = $(id);
+      if (el) out[SET_FIELDS[id]] = el.value;
+    });
+    apiPost({ action: 'saveSettings', token: token, settings: out }).then(function (d) {
+      btn.disabled = false;
+      if (!d || !d.ok) { msg.className = 'msg show err'; msg.textContent = (d && d.message) || 'Не сохранилось'; return; }
+      settings = d.settings || out;
+      defaultSlots = normSlots(settings.default_slots || '');
+      msg.className = 'msg show ok'; msg.textContent = 'Настройки сохранены';
+      toast('Настройки сохранены', 'ok');
+      renderSettingsForm();
+    }).catch(function (err) {
+      btn.disabled = false;
+      msg.className = 'msg show err'; msg.textContent = 'Нет связи: ' + err.message;
+    });
   });
 
   /* ── администраторы ── */
@@ -659,6 +880,7 @@
         '<button class="btn btn-ghost btn-sm" data-adm="edit" data-id="' + esc(a.id) + '">Фото и данные</button>' +
         '<button class="btn btn-ghost btn-sm" data-adm="pin" data-id="' + esc(a.id) + '">Сбросить PIN</button>' +
         (isOwner ? '' : '<button class="btn btn-ghost btn-sm" data-adm="toggle" data-id="' + esc(a.id) + '">' + (a.active ? 'Деактивировать' : 'Активировать') + '</button>') +
+        (isOwner ? '' : '<button class="btn btn-danger btn-sm" data-adm="delete" data-id="' + esc(a.id) + '">Удалить</button>') +
         '</div></div>';
     }).join('');
   }
@@ -748,23 +970,45 @@
   $('adm-list').addEventListener('click', function (e) {
     var b = e.target.closest('[data-adm]'); if (!b) return;
     var id = b.dataset.id;
-    if (b.dataset.adm === 'edit') { openEdit(id); return; }
-    if (b.dataset.adm === 'pin') {
+    var act = b.dataset.adm;
+
+    if (act === 'edit') { openEdit(id); return; }
+
+    if (act === 'delete') {
+      var cur = admins.filter(function (a) { return a.id === id; })[0] || {};
+      if (cur.role === 'owner') return toast('Владельца удалить нельзя', 'err');
+      var future = bookings.filter(function (x) {
+        return x.admin_id === id && x.status !== 'cancelled' && x.date >= todayIso();
+      }).length;
+      var warn = future ? '\nУ мастера есть ' + future + ' будущих записей — они останутся в истории.' : '';
+      if (!confirm('Удалить администратора «' + (cur.name || '') + '» (логин: ' + (cur.login || '') + ')?\nДействие необратимо.' + warn)) return;
+      apiPost({ action: 'deleteAdmin', token: token, id: id }).then(function (d) {
+        if (!d || !d.ok) return toast((d && d.message) || 'Не удалось удалить', 'err');
+        toast('Администратор удалён', 'ok');
+        if (ownerViewId === id) ownerViewId = '';
+        closeEdit();
+        load().catch(function () {});
+      }).catch(function (err) { toast('Нет связи: ' + err.message, 'err'); });
+      return;
+    }
+
+    if (act === 'pin') {
       var pin = prompt('Новый PIN (не короче 4 цифр):');
       if (!pin) return;
       apiPost({ action: 'updateAdmin', token: token, id: id, pin: pin.trim() }).then(function (d) {
         if (!d || !d.ok) return toast((d && d.message) || 'Не получилось', 'err');
         toast('PIN обновлён, старые сессии закрыты', 'ok'); load().catch(function () {});
       }).catch(function (err) { toast('Нет связи: ' + err.message, 'err'); });
-    } else {
-      var cur = admins.filter(function (a) { return a.id === id; })[0] || {};
-      var next = !cur.active;
-      if (next === false && !confirm('Деактивировать ' + (cur.name || '') + '? Все его сессии закроются.')) return;
-      apiPost({ action: 'updateAdmin', token: token, id: id, active: next }).then(function (d) {
-        if (!d || !d.ok) return toast((d && d.message) || 'Не получилось', 'err');
-        toast(next ? 'Администратор активирован' : 'Администратор деактивирован', 'ok'); load().catch(function () {});
-      }).catch(function (err) { toast('Нет связи: ' + err.message, 'err'); });
+      return;
     }
+
+    var cur2 = admins.filter(function (a) { return a.id === id; })[0] || {};
+    var next = !cur2.active;
+    if (next === false && !confirm('Деактивировать ' + (cur2.name || '') + '? Все его сессии закроются.')) return;
+    apiPost({ action: 'updateAdmin', token: token, id: id, active: next }).then(function (d) {
+      if (!d || !d.ok) return toast((d && d.message) || 'Не получилось', 'err');
+      toast(next ? 'Администратор активирован' : 'Администратор деактивирован', 'ok'); load().catch(function () {});
+    }).catch(function (err) { toast('Нет связи: ' + err.message, 'err'); });
   });
 
   $('adm-add').addEventListener('click', function () {
