@@ -9,6 +9,8 @@
      фото разные, а при перезагрузке страницы не меняются. */
   var PHOTOS = CFG.masterPhotos || {};
   var PHOTO_POOL = CFG.masterPhotoPool || [];
+  /* Настройки сайта из листа Settings (правит владелец в админке) */
+  var SETTINGS = {};
 
   var state = { masterId: '', masterName: '', date: '', slot: '' };
   var masters = [];
@@ -114,6 +116,78 @@
     if (!text) { m.className = 'msg'; m.textContent = ''; return; }
     m.className = 'msg show ' + (kind || 'err');
     m.textContent = text;
+  }
+
+  /* ── настройки сайта ─────────────────────────────── */
+  function setText(id, v) { var el = $(id); if (el && v !== undefined && v !== null && v !== '') el.textContent = v; }
+
+  function loadSettings() {
+    return apiGet({ action: 'publicSettings' }).then(function (d) {
+      if (d && d.ok && d.settings) { SETTINGS = d.settings; applySettings(); }
+    }).catch(function () { /* сайт работает и без настроек */ });
+  }
+
+  function applySettings() {
+    /* заголовок: textContent + data-text (для 3D-псевдоэлемента) */
+    [['hero-line1', 'hero_line1'], ['hero-line2', 'hero_line2']].forEach(function (p) {
+      var el = $(p[0]), v = SETTINGS[p[1]];
+      if (!el || !v) return;
+      el.textContent = v;
+      el.setAttribute('data-text', v);
+    });
+
+    setText('hero-lead', SETTINGS.hero_lead);
+    setText('promo-title', SETTINGS.promo_title);
+    setText('promo-sub', SETTINGS.promo_sub);
+    setText('promo-time', SETTINGS.promo_time);
+    setText('promo-time-label', SETTINGS.promo_time_label);
+    setText('stat1-num', SETTINGS.stat1_num); setText('stat1-label', SETTINGS.stat1_label);
+    setText('stat2-num', SETTINGS.stat2_num); setText('stat2-label', SETTINGS.stat2_label);
+    setText('stat3-num', SETTINGS.stat3_num); setText('stat3-label', SETTINGS.stat3_label);
+    setText('prices-title', SETTINGS.prices_title);
+    setText('prices-sub', SETTINGS.prices_sub);
+    setText('contact-address', SETTINGS.address);
+    if (SETTINGS.work_hours) setText('contact-hours', 'Ежедневно: ' + SETTINGS.work_hours);
+
+    if (SETTINGS.phone) {
+      var tel = 'tel:' + String(SETTINGS.phone).replace(/[^\d+]/g, '');
+      ['header-phone', 'contact-phone'].forEach(function (id) {
+        var el = $(id); if (!el) return;
+        el.setAttribute('href', tel);
+        if (el.querySelector('b')) el.querySelector('b').textContent = SETTINGS.phone;
+        else el.textContent = SETTINGS.phone;
+      });
+    }
+
+    renderPrices();
+    updateBadge();
+  }
+
+  /* прайс из настроек: «Категория | Услуга | Длительность | Цена» */
+  function renderPrices() {
+    var box = $('price-cols');
+    if (!box) return;
+    var text = String(SETTINGS.prices_text || '').trim();
+    if (!text) return;                       // нет настроек — оставляем статическую вёрстку
+
+    var groups = [], index = {};
+    text.split(/\r?\n/).forEach(function (line) {
+      if (!line.trim()) return;
+      var p = line.split('|').map(function (x) { return x.trim(); });
+      if (p.length < 4 || !p[0]) return;
+      if (index[p[0]] === undefined) { index[p[0]] = groups.length; groups.push({ title: p[0], rows: [] }); }
+      groups[index[p[0]]].rows.push({ name: p[1], meta: p[2], val: p[3] });
+    });
+    if (!groups.length) return;
+
+    box.innerHTML = groups.map(function (g) {
+      return '<div class="price-group reveal in tilt"><h3>' + esc(g.title) + '</h3>' +
+        g.rows.map(function (r) {
+          return '<div class="price-row"><span class="name">' + esc(r.name) + '</span>' +
+                 '<span class="dots"></span><span class="meta">' + esc(r.meta) + '</span>' +
+                 '<span class="val">' + esc(r.val) + '</span></div>';
+        }).join('') + '</div>';
+    }).join('');
   }
 
   /* ── 3D-выбор мастера ── */
@@ -337,7 +411,8 @@
       if (!s || !s.on) continue;
       s.slots.forEach(function (t) { if (!busy[iso + '|' + t]) n++; });
     }
-    el.textContent = n ? 'Свободно ' + n + ' окошек на этой неделе' : 'Онлайн-запись открыта';
+    el.textContent = n ? 'Свободно ' + n + ' окошек на этой неделе'
+                       : (SETTINGS.hero_badge || 'Онлайн-запись открыта');
   }
 
   /* ── отправка ── */
@@ -411,6 +486,7 @@
 
   /* ── старт ── */
   (function boot() {
+    loadSettings();
     var m = new URLSearchParams(location.search).get('m');
     loadMasters().then(function (list) {
       if (!m) return;
