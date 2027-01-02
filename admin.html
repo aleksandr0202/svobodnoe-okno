@@ -102,6 +102,12 @@
   .adm-prev img{width:100%;height:100%;object-fit:cover;display:block}
   .field input[type=file]{padding:8px;font-size:12px}
 
+  /* работы мастера (сетка миниатюр) */
+  .works-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+  .works-grid .w{position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:var(--panel2);border:1px solid var(--line)}
+  .works-grid .w img{width:100%;height:100%;object-fit:cover;display:block}
+  .works-grid .w button{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(10,13,19,.82);color:#fff;cursor:pointer;font-size:12px;line-height:1}
+
   .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(20px);background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:12px 18px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:90vw}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
   .toast.err{border-color:var(--err);color:#ffb3b3}
@@ -146,6 +152,7 @@
 
     <div class="tabs">
       <button class="tab on" data-tab="cal">Календарь</button>
+      <button class="tab" data-tab="me" id="tab-me">Мой профиль</button>
       <button class="tab" data-tab="an">Аналитика</button>
       <button class="tab" data-tab="adm" id="tab-adm" hidden>Администраторы</button>
       <button class="tab" data-tab="set" id="tab-set" hidden>Настройки сайта</button>
@@ -166,6 +173,42 @@
         <div class="empty">Выберите день в календаре</div>
       </div>
     </div>
+
+    <!-- ═══ МОЙ ПРОФИЛЬ (администратор меняет только себя) ═══ -->
+    <section id="me-view" class="hidden">
+      <div class="card">
+        <h3>Мой профиль</h3>
+        <div class="row">
+          <div class="adm-prev" id="me-prev"><span>нет фото</span></div>
+          <div class="field" style="flex:1 1 260px"><label>Фото — ссылка</label><input id="me-photo" placeholder="https://... или img/masha.jpg"></div>
+          <div class="field" style="flex:0 1 200px"><label>или файл с телефона</label><input id="me-file" type="file" accept="image/*"></div>
+          <button class="btn btn-ghost btn-sm" id="me-photo-clear" type="button">Сбросить фото</button>
+        </div>
+        <div class="row">
+          <div class="field" style="flex:1 1 170px"><label>Имя</label><input id="me-name" maxlength="60"></div>
+          <div class="field" style="flex:1 1 150px"><label>Подпись роли</label><input id="me-role" maxlength="40" placeholder="Стилист"></div>
+          <div class="field" style="flex:1 1 180px"><label>Специализация</label><input id="me-spec" maxlength="60" placeholder="Барбер, мастер маникюра"></div>
+        </div>
+        <div class="field" style="margin-bottom:10px">
+          <label>Услуги и цены — «Название | Длительность | Цена», каждая с новой строки</label>
+          <textarea id="me-services" placeholder="Женская стрижка | 60 мин | 1 500 ₽&#10;Мужская стрижка | 45 мин | 800 ₽"></textarea>
+        </div>
+        <div class="field" style="margin-bottom:10px">
+          <label>Работы — ссылки по одной в строке (до 8) или загрузите файлы ниже</label>
+          <textarea id="me-works" placeholder="https://..."></textarea>
+        </div>
+        <div class="row">
+          <div class="field" style="flex:0 1 260px"><label>Добавить работы файлами (можно несколько)</label><input id="me-works-file" type="file" accept="image/*" multiple></div>
+        </div>
+        <div class="works-grid" id="me-works-grid"></div>
+        <div class="grid2">
+          <div class="field"><label>Логин (сейчас: <span id="me-login-cur"></span>)</label><input id="me-login" autocapitalize="off" maxlength="32" placeholder="новый логин — пусто = не менять"></div>
+          <div class="field"><label>Новый PIN (пусто — не менять)</label><input id="me-pin" type="password" inputmode="numeric" maxlength="12" autocomplete="new-password"></div>
+        </div>
+        <div class="row" style="margin-top:10px"><button class="btn btn-primary" id="me-save">Сохранить профиль</button></div>
+        <div class="msg" id="me-msg"></div>
+      </div>
+    </section>
 
     <!-- аналитика -->
     <section id="analytics-view" class="hidden">
@@ -211,6 +254,7 @@
         <input type="hidden" id="ed-id">
         <div class="row">
           <div class="field" style="flex:1 1 180px"><label>Имя</label><input id="ed-name" maxlength="60"></div>
+          <div class="field" style="flex:1 1 150px"><label>Подпись роли</label><input id="ed-role" maxlength="40" placeholder="Стилист"></div>
           <div class="field" style="flex:1 1 180px"><label>Специализация</label><input id="ed-spec" maxlength="60" placeholder="Барбер, мастер маникюра"></div>
         </div>
         <div class="row">
@@ -218,6 +262,18 @@
           <div class="field" style="flex:0 1 200px"><label>или файл</label><input id="ed-file" type="file" accept="image/*"></div>
           <div class="adm-prev" id="ed-prev"><span>нет фото</span></div>
           <button class="btn btn-ghost btn-sm" id="ed-photo-clear" type="button">Сбросить фото</button>
+        </div>
+        <div class="field" style="margin-bottom:10px">
+          <label>Услуги и цены — «Название | Длительность | Цена», каждая с новой строки</label>
+          <textarea id="ed-services" placeholder="Женская стрижка | 60 мин | 1 500 ₽"></textarea>
+        </div>
+        <div class="field" style="margin-bottom:10px">
+          <label>Работы — ссылки по одной в строке (до 8)</label>
+          <textarea id="ed-works" placeholder="https://..."></textarea>
+        </div>
+        <div class="row">
+          <div class="field" style="flex:1 1 180px"><label>Логин</label><input id="ed-login" autocapitalize="off" maxlength="32"></div>
+          <div class="field" style="flex:1 1 160px"><label>Новый PIN (пусто — не менять)</label><input id="ed-pin" inputmode="numeric" maxlength="12"></div>
         </div>
         <div class="row">
           <button class="btn btn-primary" id="ed-save">Сохранить</button>
@@ -292,14 +348,16 @@
   var GAS = CFG.gasUrl || '';
 
   var token = sessionStorage.getItem('so_admin_token') || '';
-  var me = null, admins = [], ownerViewId = '';
+  var me = null, myProfile = null, admins = [], ownerViewId = '';
   var bookings = [], exceptionsByAdmin = {};
   var settings = {}, defaultSlots = [];
   var selFrom = '', selTo = '', view = null, timeDraft = '', timeTouched = false;
   var serverSkew = null, anPeriod = '30';
 
-  /* фото новых/редактируемых админов (data:image/...;base64 из canvas или ссылка) */
-  var photoNew = '', photoEdit = '';
+  /* фото новых/редактируемых админов и своей аватарки (data:image/...;base64 или ссылка) */
+  var photoNew = '', photoEdit = '', photoMe = '';
+  /* работы своего профиля: массив ссылок/base64 */
+  var worksMe = [];
 
   function $(id) { return document.getElementById(id); }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -312,7 +370,6 @@
   function fmtDay(iso) { var p = iso.split('-'); var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); return d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }); }
   function dowOf(iso) { var p = iso.split('-'); var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); var w = d.getUTCDay(); return w === 0 ? 7 : w; }
 
-  /* кто сейчас выбран: у владельца — селект ('' = все мастера), у админа — он сам */
   function targetId() { return me && me.role === 'owner' ? (ownerViewId || '') : (me ? me.id : ''); }
   function excMap(adminId) { return exceptionsByAdmin[adminId] || {}; }
   function daySlotsFor(adminId, iso) { var e = excMap(adminId)[iso]; return e && e.on ? (e.slots || []) : []; }
@@ -415,7 +472,7 @@
 
   function doLogout(reason) {
     var t = token;
-    token = ''; me = null; admins = []; ownerViewId = '';
+    token = ''; me = null; myProfile = null; admins = []; ownerViewId = '';
     bookings = []; exceptionsByAdmin = {}; settings = {}; defaultSlots = [];
     selFrom = ''; selTo = ''; timeDraft = ''; timeTouched = false;
     sessionStorage.removeItem('so_admin_token');
@@ -472,6 +529,7 @@
       if (!d || !d.ok) throw new Error((d && d.message) || 'сервер отклонил запрос');
       if (d.me) { me = d.me; showMeBadge(); }
       defaultSlots = d.defaultSlots || [];
+      if (d.profile) myProfile = d.profile;
       if (me && me.role === 'owner') {
         admins = d.admins || [];
         settings = d.settings || {};
@@ -501,7 +559,112 @@
     if (selFrom === selTo && !timeTouched) timeDraft = slotsToString(daySlotsFor(targetId(), selFrom));
     renderCalendar(); renderDay(); renderAnalytics();
     if ($('settings-view') && !$('settings-view').classList.contains('hidden')) renderSettingsForm();
+    if ($('me-view') && !$('me-view').classList.contains('hidden')) renderMe();
   }
+
+  /* ── МОЙ ПРОФИЛЬ ── */
+  function renderMe() {
+    var p = myProfile || {};
+    photoMe = p.photo || '';
+    worksMe = (p.works || []).slice(0, 8);
+    setPreview('me-prev', photoMe);
+    $('me-photo').value = (photoMe && photoMe.indexOf('data:') !== 0) ? photoMe : '';
+    $('me-name').value = p.name || (me && me.name) || '';
+    $('me-role').value = p.role_title || 'Стилист';
+    $('me-spec').value = p.specialty || '';
+    $('me-services').value = p.services_raw || '';
+    $('me-works').value = worksMe.join('\n');
+    $('me-login-cur').textContent = (me && me.login) || '—';
+    $('me-login').value = '';
+    $('me-pin').value = '';
+    renderMeWorks();
+  }
+  function renderMeWorks() {
+    var box = $('me-works-grid');
+    if (!box) return;
+    box.innerHTML = worksMe.map(function (u, i) {
+      return '<div class="w"><img src="' + esc(u) + '" alt=""><button type="button" data-iw="' + i + '" aria-label="Удалить работу">✕</button></div>';
+    }).join('');
+  }
+  $('me-works-grid').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-iw]'); if (!b) return;
+    worksMe.splice(+b.dataset.iw, 1);
+    $('me-works').value = worksMe.join('\n');
+    renderMeWorks();
+  });
+  $('me-works').addEventListener('input', function () {
+    worksMe = this.value.split(/[\n,]+/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 8);
+    renderMeWorks();
+  });
+  $('me-works-file').addEventListener('change', function () {
+    var files = Array.prototype.slice.call(this.files || []);
+    if (!files.length) return;
+    this.value = '';
+    files.slice(0, 8).forEach(function (f) {
+      shrinkImage(f, function (data) {
+        if (!data) return;
+        if (worksMe.length >= 8) { toast('Максимум 8 работ', 'err'); return; }
+        worksMe.push(data);
+        $('me-works').value = worksMe.join('\n');
+        renderMeWorks();
+      });
+    });
+  });
+  $('me-file').addEventListener('change', function () {
+    var f = this.files && this.files[0]; if (!f) return;
+    shrinkImage(f, function (data) {
+      if (!data) { toast('Не удалось прочитать картинку', 'err'); return; }
+      photoMe = data; $('me-photo').value = ''; setPreview('me-prev', photoMe);
+    });
+  });
+  $('me-photo').addEventListener('input', function () {
+    var v = this.value.trim();
+    photoMe = v; setPreview('me-prev', v);
+  });
+  $('me-photo-clear').addEventListener('click', function () {
+    photoMe = ''; $('me-photo').value = ''; $('me-file').value = ''; setPreview('me-prev', '');
+  });
+
+  $('me-save').addEventListener('click', function () {
+    var btn = this; btn.disabled = true;
+    var msg = $('me-msg'); msg.className = 'msg'; msg.textContent = '';
+    var payload = {
+      action: 'updateOwnProfile', token: token, id: me ? me.id : undefined,
+      name: $('me-name').value.trim(),
+      role_title: $('me-role').value.trim(),
+      specialty: $('me-spec').value.trim(),
+      photo: photoMe || '',
+      services: $('me-services').value,
+      works: worksMe.join('\n')
+    };
+    var lg = $('me-login').value.trim().toLowerCase();
+    if (lg) payload.login = lg;
+    var pn = $('me-pin').value.trim();
+    if (pn) payload.pin = pn;
+
+    apiPost(payload).then(function (d) {
+      btn.disabled = false;
+      if (!d || !d.ok) {
+        if (d && (d.error === 'AUTH' || d.error === 'AUTH_BLOCKED')) return doLogout(d.message || 'Войдите снова');
+        msg.className = 'msg show err'; msg.textContent = (d && d.message) || 'Не сохранилось';
+        return;
+      }
+      /* сервер вернул новый токен после смены логина/PIN — сохраняем, чтобы не вылететь */
+      if (d.token) { token = d.token; sessionStorage.setItem('so_admin_token', token); }
+      myProfile = d.profile || myProfile;
+      if ($('me-name').value.trim()) { if (me) me.name = $('me-name').value.trim(); }
+      if (payload.login) { if (me) me.login = payload.login; }
+      showMeBadge();
+      renderMe();
+      msg.className = 'msg show ok'; msg.textContent = 'Профиль сохранён';
+      toast('Профиль сохранён', 'ok');
+      if (me && me.role === 'owner' && d.admins) { admins = d.admins; renderOwnerSelect(); renderAdmins(); }
+      if (!d.token) load().catch(function () {});
+    }).catch(function (err) {
+      btn.disabled = false;
+      msg.className = 'msg show err'; msg.textContent = 'Нет связи: ' + err.message;
+    });
+  });
 
   /* ── селектор владельца: только мастера (owner не в списке) ── */
   function renderOwnerSelect() {
@@ -586,7 +749,6 @@
     var multi = selTo && selTo !== selFrom;
     var h = '<div class="day-title">' + esc(fmtDay(selFrom)) + (multi ? ' — ' + esc(fmtDay(selTo)) : '') + '</div>';
 
-    /* owner и «Все мастера»: без редактора графика и без формы добавления */
     if (!target) {
       h += '<div class="empty">Выберите мастера в списке сверху, чтобы настроить его график и добавлять записи</div>';
       h += '<h3 style="margin-top:14px">Записи</h3>' + bookingsHtml(list, true);
@@ -718,7 +880,6 @@
     var active = inR.filter(function (b) { return b.status !== 'cancelled'; });
     var canc = inR.filter(function (b) { return b.status === 'cancelled'; });
 
-    /* открытые окна: по выбранному мастеру, а у владельца «Все мастера» — сумма по всем мастерам */
     var openSlots = 0;
     var excIds = target ? [target] : Object.keys(exceptionsByAdmin);
     excIds.forEach(function (aid) {
@@ -748,7 +909,6 @@
       '<div><b>' + ahead + '</b><span>Записей впереди</span></div>' +
       '<div><b>' + active.filter(function (b) { return b.telegram || b.tgchat; }).length + '</b><span>С Telegram</span></div>';
 
-    /* аналитика по мастерам — только владелец */
     var mcard = $('an-masters-card');
     if (mcard) {
       mcard.hidden = !(me && me.role === 'owner');
@@ -814,9 +974,11 @@
     $('analytics-view').classList.toggle('hidden', tab !== 'an');
     $('admins-view').classList.toggle('hidden', tab !== 'adm');
     $('settings-view').classList.toggle('hidden', tab !== 'set');
+    $('me-view').classList.toggle('hidden', tab !== 'me');
     if (tab === 'an') renderAnalytics();
     if (tab === 'adm') renderAdmins();
     if (tab === 'set') renderSettingsForm();
+    if (tab === 'me') renderMe();
   });
 
   /* ── настройки сайта ── */
@@ -866,8 +1028,6 @@
     return a && a.photo ? '<img src="' + esc(a.photo) + '" alt="">' : esc(String(a && a.name || '?').trim().charAt(0).toUpperCase());
   }
 
-  /* Обновляем список админов из ответа сервера (addAdmin/updateAdmin/deleteAdmin отдают admins).
-     Это заменяет повторный load(): сессия владельца не перепроверяется запросом и не «слетает». */
   function applyAdminsFromResponse(d) {
     if (!d) return;
     if (d.admins && d.admins.length !== undefined) {
@@ -893,7 +1053,7 @@
       return '<div class="adm-row">' +
         '<div class="adm-who"><span class="adm-ava">' + admPhoto(a) + '</span>' +
         '<div><b>' + esc(a.name) + '</b><small>логин: ' + esc(a.login) + ' · ' + (isOwner ? 'владелец' : 'администратор') + ' · ' + (a.active ? 'активен' : 'отключён') +
-        (a.specialty ? ' · ' + esc(a.specialty) : '') + '</small></div></div>' +
+        (a.specialty ? ' · ' + esc(a.specialty) : '') + (a.role_title ? ' · ' + esc(a.role_title) : '') + '</small></div></div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
         '<button class="btn btn-ghost btn-sm" data-adm="edit" data-id="' + esc(a.id) + '">Фото и данные</button>' +
         '<button class="btn btn-ghost btn-sm" data-adm="pin" data-id="' + esc(a.id) + '">Сбросить PIN</button>' +
@@ -910,7 +1070,12 @@
     $('ed-id').value = a.id;
     $('ed-title').textContent = a.name;
     $('ed-name').value = a.name || '';
+    $('ed-role').value = a.role_title || 'Стилист';
     $('ed-spec').value = a.specialty || '';
+    $('ed-services').value = a.services || '';
+    $('ed-works').value = a.works || '';
+    $('ed-login').value = a.login || '';
+    $('ed-pin').value = '';
     $('ed-photo').value = (a.photo && a.photo.indexOf('data:') === 0) ? '' : (a.photo || '');
     photoEdit = a.photo || '';
     setPreview('ed-prev', photoEdit);
@@ -950,9 +1115,17 @@
     var payload = {
       action: 'updateAdmin', token: token, id: id,
       name: $('ed-name').value.trim(),
+      role_title: $('ed-role').value.trim(),
       specialty: $('ed-spec').value.trim(),
-      photo: photoEdit || ''
+      photo: photoEdit || '',
+      services: $('ed-services').value,
+      works: $('ed-works').value
     };
+    var lg = $('ed-login').value.trim().toLowerCase();
+    if (lg) payload.login = lg;
+    var pn = $('ed-pin').value.trim();
+    if (pn) payload.pin = pn;
+
     apiPost(payload).then(function (d) {
       btn.disabled = false;
       if (!d || !d.ok) {
@@ -962,7 +1135,7 @@
       }
       toast('Сохранено', 'ok');
       closeEdit();
-      applyAdminsFromResponse(d);       /* без load(): сессия владельца остаётся */
+      applyAdminsFromResponse(d);
     }).catch(function (err) { btn.disabled = false; toast('Нет связи: ' + err.message, 'err'); });
   });
 
@@ -1009,7 +1182,7 @@
         toast('Администратор удалён', 'ok');
         if (ownerViewId === id) ownerViewId = '';
         closeEdit();
-        applyAdminsFromResponse(d);     /* без load() — сессия владельца не сбрасывается */
+        applyAdminsFromResponse(d);
       }).catch(function (err) { toast('Нет связи: ' + err.message, 'err'); });
       return;
     }
@@ -1064,7 +1237,7 @@
         msg.className = 'msg show ok'; msg.textContent = 'Добавлен: ' + $('adm-login').value.trim().toLowerCase();
         $('adm-name').value = ''; $('adm-login').value = ''; $('adm-pin').value = ''; $('adm-spec').value = '';
         $('adm-photo').value = ''; $('adm-file').value = ''; photoNew = ''; setPreview('adm-prev', '');
-        applyAdminsFromResponse(d);     /* было load() — именно он и выкидывал владельца на вход */
+        applyAdminsFromResponse(d);
       }).catch(function (err) { msg.className = 'msg show err'; msg.textContent = 'Нет связи: ' + err.message; });
   });
 
