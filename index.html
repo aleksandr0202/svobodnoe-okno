@@ -240,7 +240,7 @@
       <a href="manage.html">Моя запись</a>
     </nav>
     <div class="nav-cta">
-      <a href="tel:+79001234567" class="btn btn-ghost">+7 900 123-45-67</a>
+      <a href="tel:+79001234567" class="btn btn-ghost" id="header-phone">+7 900 123-45-67</a>
       <a href="#booking" class="btn btn-primary">Записаться</a>
       <button class="burger" id="burger" aria-label="Меню">
         <span class="burger-ico" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -252,16 +252,16 @@
 <section class="hero" id="top">
   <div class="wrap hero-inner">
     <div class="badge"><span class="dot"></span> <span id="hero-badge-text">Онлайн-запись открыта</span></div>
-    <h1 class="h1-3d"><span class="h3d h3d-light" data-text="Звонить не надо">Звонить не надо</span><br><span class="h3d h3d-orange" data-text="надо красиво выглядеть">надо красиво выглядеть</span></h1>
-    <p class="lead">Выберите мастера, день и свободное окошко прямо на сайте. Подтверждение придёт сразу, а напоминание — накануне визита.</p>
+    <h1 class="h1-3d"><span class="h3d h3d-light" id="hero-line1" data-text="Звонить не надо">Звонить не надо</span><br><span class="h3d h3d-orange" id="hero-line2" data-text="надо красиво выглядеть">надо красиво выглядеть</span></h1>
+    <p class="lead" id="hero-lead">Выберите мастера, день и свободное окошко прямо на сайте. Подтверждение придёт сразу, а напоминание — накануне визита.</p>
     <div class="hero-actions">
       <a href="#booking" class="btn btn-primary">Выбрать свободное окошко →</a>
       <a href="#prices" class="btn btn-ghost">Смотреть прайс</a>
     </div>
     <div class="stats">
-      <div class="stat"><b>6</b><span>мастеров в команде</span></div>
-      <div class="stat"><b>1 200+</b><span>записей за месяц</span></div>
-      <div class="stat"><b>7:00–21:00</b><span>ежедневно</span></div>
+      <div class="stat"><b id="stat1-num">6</b><span id="stat1-label">мастеров в команде</span></div>
+      <div class="stat"><b id="stat2-num">1 200+</b><span id="stat2-label">записей за месяц</span></div>
+      <div class="stat"><b id="stat3-num">7:00–21:00</b><span id="stat3-label">ежедневно</span></div>
     </div>
   </div>
 </section>
@@ -284,12 +284,12 @@
   <div class="wrap">
     <div class="promo reveal">
       <div>
-        <b>Скидка 20%</b>
-        <span>на первое посещение</span>
+        <b id="promo-title">Скидка 20%</b>
+        <span id="promo-sub">на первое посещение</span>
       </div>
       <div class="promo-badge">
-        <b>9:00</b>
-        <span>свободно</span>
+        <b id="promo-time">9:00</b>
+        <span id="promo-time-label">свободно</span>
       </div>
     </div>
   </div>
@@ -393,9 +393,9 @@
 
 <section id="prices" style="padding-top:0">
   <div class="wrap">
-    <h2 class="reveal">Прайс-лист</h2>
-    <p class="sub reveal">Цены финальные — без скрытых доплат.</p>
-    <div class="price-cols">
+    <h2 class="reveal" id="prices-title">Прайс-лист</h2>
+    <p class="sub reveal" id="prices-sub">Цены финальные — без скрытых доплат.</p>
+    <div class="price-cols" id="price-cols">
       <div class="price-group reveal tilt">
         <h3>✂️ Стрижки</h3>
         <div class="price-row"><span class="name">Женская стрижка</span><span class="dots"></span><span class="meta">60 мин</span><span class="val">1 500 ₽</span></div>
@@ -448,9 +448,9 @@
     <p class="sub reveal">Ждём вас каждый день.</p>
     <div class="contact-grid">
       <div class="card contact-list reveal">
-        <div><span class="ico">📍</span><span>г. Москва, ул. Примерная, д. 10, 1 этаж</span></div>
-        <div><span class="ico">📞</span><a href="tel:+79001234567"><b>+7 900 123-45-67</b></a></div>
-        <div><span class="ico">🕐</span><span>Ежедневно: 7:00 — 21:00</span></div>
+        <div><span class="ico">📍</span><span id="contact-address">г. Москва, ул. Примерная, д. 10, 1 этаж</span></div>
+        <div><span class="ico">📞</span><a href="tel:+79001234567" id="contact-phone"><b>+7 900 123-45-67</b></a></div>
+        <div><span class="ico">🕐</span><span id="contact-hours">Ежедневно: 7:00 — 21:00</span></div>
       </div>
       <div class="map reveal"><div><span class="pin">📍</span>Здесь будет карта</div></div>
     </div>
@@ -465,6 +465,6 @@
 </footer>
 
 <script src="config.js?v=2"></script>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
