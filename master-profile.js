@@ -1,9 +1,11 @@
 /* ══════════════════════════════════════════════════════════════
-   «Свободное Окно» — профиль мастера.
-   Клик по фото в блоке «Топ-мастера недели» открывает стеклянное
-   3D-окно: профиль, услуги и цены, работы. Кнопка «Записаться» в
-   карточке остаётся как есть — модалка лишь нажимает её сама.
-   Отдельный файл: app.js не тронут, логика записи не меняется.
+   «Свободное Окно» — профиль мастера (модальное окно).
+   Клик по фото/карточке в «Топ-мастерах» открывает стеклянное
+   3D-окно: профиль, услуги и цены, работы, кнопка «Записаться к …».
+   Данные берутся из window.__SO_PROFILES (их кладёт app.js из
+   publicMasters: role_title, services, works). Если услуг нет —
+   показывается общий прайс со страницы. Кнопка «Записаться» в
+   карточке не меняется — модалка лишь нажимает её сама.
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -11,9 +13,9 @@
   var CFG = window.APP_CONFIG || {};
   var POOL = CFG.masterPhotoPool || [];
 
-  var root = null;      // DOM модалки
-  var lastCard = null;  // карточка, из которой открыли
-  var lastFocus = null; // куда вернуть фокус
+  var root = null;
+  var lastCard = null;
+  var lastFocus = null;
 
   function esc(s) {
     return String(s === null || s === undefined ? '' : s)
@@ -29,20 +31,33 @@
     var n = el && el.querySelector(sel);
     return n ? String(n.textContent || '').trim() : '';
   }
+  function profile(id) {
+    var m = window.__SO_PROFILES || {};
+    return m[id] || null;
+  }
 
-  /* услуги и цены — с сайта (готовый прайс на странице), запасной список — если пусто */
-  function readPrices() {
+  /* услуги и цены: сначала список мастера (с сервера), потом общий прайс со страницы */
+  function readPrices(p) {
     var out = [], seen = {};
-    var rows = document.querySelectorAll('#price-cols .price-row');
-    for (var i = 0; i < rows.length && out.length < 6; i++) {
-      var n = rows[i].querySelector('.name');
-      var v = rows[i].querySelector('.val');
-      var m = rows[i].querySelector('.meta');
-      if (!n || !v) continue;
-      var name = String(n.textContent || '').trim();
-      if (!name || seen[name]) continue;
-      seen[name] = 1;
-      out.push({ name: name, meta: m ? String(m.textContent || '').trim() : '', val: String(v.textContent || '').trim() });
+    if (p && p.services && p.services.length) {
+      p.services.forEach(function (s) {
+        if (!s || !s.name || seen[s.name]) return;
+        seen[s.name] = 1;
+        out.push({ name: s.name, meta: s.dur || '', val: s.price || '' });
+      });
+    }
+    if (!out.length) {
+      var rows = document.querySelectorAll('#price-cols .price-row');
+      for (var i = 0; i < rows.length && out.length < 6; i++) {
+        var n = rows[i].querySelector('.name');
+        var v = rows[i].querySelector('.val');
+        var m = rows[i].querySelector('.meta');
+        if (!n || !v) continue;
+        var name = String(n.textContent || '').trim();
+        if (!name || seen[name]) continue;
+        seen[name] = 1;
+        out.push({ name: name, meta: m ? String(m.textContent || '').trim() : '', val: String(v.textContent || '').trim() });
+      }
     }
     if (!out.length) {
       out = [
@@ -55,8 +70,9 @@
     return out;
   }
 
-  /* работы мастера: его фото + портреты из пула по хешу id (стабильно) */
-  function readWorks(id, ownPhoto) {
+  /* работы мастера: из таблицы (works), иначе — его фото + портреты из пула по хешу id */
+  function readWorks(p, id, ownPhoto) {
+    if (p && p.works && p.works.length) return p.works.slice(0, 8);
     var out = [], n = POOL.length;
     if (ownPhoto && String(ownPhoto).indexOf('data:') !== 0) out.push(ownPhoto);
     if (n) {
@@ -69,20 +85,21 @@
     return out.slice(0, 4);
   }
 
-  function modalHtml(card, id, name, spec, ownPhoto) {
+  function modalHtml(p, id, name, spec, ownPhoto) {
     var letter = (name || 'М').charAt(0).toUpperCase();
     var pic = ownPhoto
       ? '<img src="' + esc(ownPhoto) + '" alt="' + esc(name) + '" onerror="this.style.display=\'none\'">'
       : '<span>' + esc(letter) + '</span>';
+    var role = (p && p.role_title) || 'Стилист';
 
-    var rows = readPrices().map(function (s) {
+    var rows = readPrices(p).map(function (s) {
       return '<div class="mm-row"><span class="mm-nm">' + esc(s.name) + '</span>' +
              (s.meta ? '<span class="mm-mt">' + esc(s.meta) + '</span>' : '') +
-             '<b class="mm-vl">' + esc(s.val) + '</b></div>';
+             (s.val ? '<b class="mm-vl">' + esc(s.val) + '</b>' : '') + '</div>';
     }).join('');
 
-    var gal = readWorks(id, ownPhoto).map(function (u) {
-      return '<span class="mm-work"><img src="' + esc(u) + '" alt="" loading="lazy"></span>';
+    var gal = readWorks(p, id, ownPhoto).map(function (u) {
+      return '<button type="button" class="mm-work" data-big="' + esc(u) + '"><img src="' + esc(u) + '" alt="" loading="lazy"></button>';
     }).join('');
 
     return '' +
@@ -91,13 +108,13 @@
         '<div class="mm-photo">' + pic + '</div>' +
         '<div class="mm-id">' +
           '<h3 class="mm-name" id="mm-name">' + esc(name) + '</h3>' +
-          '<span class="mm-role">Стилист</span>' +
+          '<span class="mm-role">' + esc(role) + '</span>' +
           '<span class="mm-spec">' + esc(spec) + '</span>' +
           '<div class="mm-stars" aria-label="Рейтинг 5 из 5">\u2605\u2605\u2605\u2605\u2605</div>' +
         '</div>' +
       '</div>' +
       '<div class="mm-sec"><h4>Услуги и цены</h4><div class="mm-list">' + rows + '</div></div>' +
-      '<div class="mm-sec"><h4>Работы</h4><div class="mm-works">' + gal + '</div></div>' +
+      (gal ? '<div class="mm-sec"><h4>Работы</h4><div class="mm-works">' + gal + '</div></div>' : '') +
       '<button type="button" class="btn btn-primary mm-book">Записаться к ' + esc(name) + '</button>';
   }
 
@@ -112,9 +129,27 @@
     document.body.appendChild(root);
 
     root.addEventListener('click', function (e) {
-      if (e.target.closest('[data-close]') || e.target.closest('.mm-x')) close();
+      if (e.target.closest('[data-close]') || e.target.closest('.mm-x')) { close(); return; }
+      /* лайтбокс: увеличение работы */
+      var w = e.target.closest('.mm-work');
+      if (w) { big(w.getAttribute('data-big') || ''); }
     });
     return root;
+  }
+
+  /* увеличенная картинка поверх окна */
+  function big(src) {
+    if (!src) return;
+    var lb = document.getElementById('mm-lb');
+    if (!lb) {
+      lb = document.createElement('div');
+      lb.id = 'mm-lb';
+      lb.className = 'mm-lb';
+      lb.addEventListener('click', function () { lb.parentNode.removeChild(lb); });
+      document.body.appendChild(lb);
+    }
+    lb.innerHTML = '<img src="' + esc(src) + '" alt="">';
+    lb.classList.add('open');
   }
 
   function close() {
@@ -122,6 +157,8 @@
     root.classList.remove('open');
     root.setAttribute('aria-hidden', 'true');
     document.body.style.overflow = '';
+    var lb = document.getElementById('mm-lb');
+    if (lb && lb.parentNode) lb.parentNode.removeChild(lb);
     if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
     lastCard = null;
   }
@@ -136,8 +173,9 @@
     var spec = txt(card, '.tm-spec') || 'Стрижки · укладка · уход';
     var img = card.querySelector('.tm-photo img');
     var ownPhoto = img ? String(img.getAttribute('src') || '') : '';
+    var p = profile(id);
 
-    root.querySelector('.mm-card').innerHTML = modalHtml(card, id, name, spec, ownPhoto);
+    root.querySelector('.mm-card').innerHTML = modalHtml(p, id, name, spec, ownPhoto);
     root.classList.add('open');
     root.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
@@ -145,8 +183,6 @@
     lastCard = card;
     lastFocus = document.activeElement;
 
-    /* кнопка в модалке: закрыть окно и нажать «Записаться» в карточке —
-       то есть сработает та же логика выбора мастера, что и раньше */
     var mk = root.querySelector('.mm-book');
     if (mk) {
       mk.addEventListener('click', function () {
@@ -159,36 +195,43 @@
     if (x && x.focus) { try { x.focus({ preventScroll: true }); } catch (e) {} }
   }
 
-  /* ── клик и клавиатура ── */
+  /* ── клик по фото или по карточке (кроме кнопки «Записаться») ── */
   document.addEventListener('click', function (e) {
-    var ph = e.target.closest ? e.target.closest('#top-masters .tm-photo') : null;
-    if (ph) {
-      var card = ph.closest('.tm-card');
-      if (card) { e.preventDefault(); open(card); }
-    }
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('.tm-book')) return;                       /* кнопка «Записаться» — своя логика */
+    var ph = t.closest('#top-masters .tm-photo');
+    var card = ph ? ph.closest('.tm-card') : t.closest('#top-masters .tm-card');
+    if (card) { e.preventDefault(); open(card); }
   });
 
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' || e.key === 'Esc') { close(); return; }
+    if (e.key === 'Escape' || e.key === 'Esc') {
+      var lb = document.getElementById('mm-lb');
+      if (lb && lb.parentNode) { lb.parentNode.removeChild(lb); return; }
+      close(); return;
+    }
     if (e.key !== 'Enter' && e.key !== ' ') return;
     var a = document.activeElement;
-    if (a && a.classList && a.classList.contains('tm-photo')) {
+    if (a && a.classList && (a.classList.contains('tm-photo') || a.classList.contains('tm-card'))) {
       var card = a.closest('.tm-card');
       if (card) { e.preventDefault(); open(card); }
     }
   });
 
-  /* ── доступность: появление карточек происходит динамически ── */
+  /* ── доступность: карточки появляются динамически ── */
   function decorate() {
-    var photos = document.querySelectorAll('#top-masters .tm-photo');
-    for (var i = 0; i < photos.length; i++) {
-      var ph = photos[i];
-      if (ph.getAttribute('role') === 'button') continue;
-      var card = ph.closest('.tm-card');
-      var nm = card ? txt(card, '.tm-name') : '';
-      ph.setAttribute('role', 'button');
-      ph.setAttribute('tabindex', '0');
-      ph.setAttribute('aria-label', 'Профиль мастера' + (nm ? ': ' + nm : ''));
+    var cards = document.querySelectorAll('#top-masters .tm-card');
+    for (var i = 0; i < cards.length; i++) {
+      var card = cards[i];
+      if (card.getAttribute('data-mm') === '1') continue;
+      card.setAttribute('data-mm', '1');
+      card.setAttribute('role', 'button');
+      card.setAttribute('tabindex', '0');
+      var nm = txt(card, '.tm-name');
+      card.setAttribute('aria-label', 'Профиль мастера' + (nm ? ': ' + nm : ''));
+      var ph = card.querySelector('.tm-photo');
+      if (ph) ph.setAttribute('aria-hidden', 'true');
     }
   }
 
