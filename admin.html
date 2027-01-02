@@ -649,7 +649,7 @@
       }
       toast('Запись добавлена', 'ok');
       $('nb-time').value = ''; $('nb-name').value = ''; $('nb-phone').value = ''; $('nb-comment').value = '';
-      load().catch(function () {});
+      load().catch(function (err) { toast('Запись добавлена, но список не обновился: ' + err.message, 'err'); });
     }).catch(function (err) { btn.disabled = false; toast('Нет связи: ' + err.message, 'err'); });
   }
 
@@ -866,6 +866,24 @@
     return a && a.photo ? '<img src="' + esc(a.photo) + '" alt="">' : esc(String(a && a.name || '?').trim().charAt(0).toUpperCase());
   }
 
+  /* Обновляем список админов из ответа сервера (addAdmin/updateAdmin/deleteAdmin отдают admins).
+     Это заменяет повторный load(): сессия владельца не перепроверяется запросом и не «слетает». */
+  function applyAdminsFromResponse(d) {
+    if (!d) return;
+    if (d.admins && d.admins.length !== undefined) {
+      admins = d.admins;
+    } else if (d.admin) {
+      var i = -1;
+      admins.forEach(function (a, k) { if (a.id === d.admin.id) i = k; });
+      if (i >= 0) admins[i] = d.admin; else admins.push(d.admin);
+    }
+    if (me && me.role === 'owner') {
+      if (ownerViewId && !admins.some(function (a) { return a.id === ownerViewId && a.role === 'admin'; })) ownerViewId = '';
+      renderOwnerSelect();
+      renderAdmins();
+    }
+  }
+
   function renderAdmins() {
     var box = $('adm-list'); if (!box) return;
     if (!me || me.role !== 'owner') { box.innerHTML = ''; return; }
@@ -938,12 +956,13 @@
     apiPost(payload).then(function (d) {
       btn.disabled = false;
       if (!d || !d.ok) {
+        if (d && (d.error === 'AUTH' || d.error === 'AUTH_BLOCKED')) return doLogout(d.message || 'Войдите снова');
         var m = $('ed-msg'); m.className = 'msg show err'; m.textContent = (d && d.message) || 'Не получилось';
         return;
       }
       toast('Сохранено', 'ok');
       closeEdit();
-      load().catch(function () {});
+      applyAdminsFromResponse(d);       /* без load(): сессия владельца остаётся */
     }).catch(function (err) { btn.disabled = false; toast('Нет связи: ' + err.message, 'err'); });
   });
 
@@ -983,11 +1002,14 @@
       var warn = future ? '\nУ мастера есть ' + future + ' будущих записей — они останутся в истории.' : '';
       if (!confirm('Удалить администратора «' + (cur.name || '') + '» (логин: ' + (cur.login || '') + ')?\nДействие необратимо.' + warn)) return;
       apiPost({ action: 'deleteAdmin', token: token, id: id }).then(function (d) {
-        if (!d || !d.ok) return toast((d && d.message) || 'Не удалось удалить', 'err');
+        if (!d || !d.ok) {
+          if (d && (d.error === 'AUTH' || d.error === 'AUTH_BLOCKED')) return doLogout(d.message || 'Войдите снова');
+          return toast((d && d.message) || 'Не удалось удалить', 'err');
+        }
         toast('Администратор удалён', 'ok');
         if (ownerViewId === id) ownerViewId = '';
         closeEdit();
-        load().catch(function () {});
+        applyAdminsFromResponse(d);     /* без load() — сессия владельца не сбрасывается */
       }).catch(function (err) { toast('Нет связи: ' + err.message, 'err'); });
       return;
     }
@@ -996,8 +1018,12 @@
       var pin = prompt('Новый PIN (не короче 4 цифр):');
       if (!pin) return;
       apiPost({ action: 'updateAdmin', token: token, id: id, pin: pin.trim() }).then(function (d) {
-        if (!d || !d.ok) return toast((d && d.message) || 'Не получилось', 'err');
-        toast('PIN обновлён, старые сессии закрыты', 'ok'); load().catch(function () {});
+        if (!d || !d.ok) {
+          if (d && (d.error === 'AUTH' || d.error === 'AUTH_BLOCKED')) return doLogout(d.message || 'Войдите снова');
+          return toast((d && d.message) || 'Не получилось', 'err');
+        }
+        toast('PIN обновлён, старые сессии закрыты', 'ok');
+        applyAdminsFromResponse(d);
       }).catch(function (err) { toast('Нет связи: ' + err.message, 'err'); });
       return;
     }
@@ -1006,8 +1032,12 @@
     var next = !cur2.active;
     if (next === false && !confirm('Деактивировать ' + (cur2.name || '') + '? Все его сессии закроются.')) return;
     apiPost({ action: 'updateAdmin', token: token, id: id, active: next }).then(function (d) {
-      if (!d || !d.ok) return toast((d && d.message) || 'Не получилось', 'err');
-      toast(next ? 'Администратор активирован' : 'Администратор деактивирован', 'ok'); load().catch(function () {});
+      if (!d || !d.ok) {
+        if (d && (d.error === 'AUTH' || d.error === 'AUTH_BLOCKED')) return doLogout(d.message || 'Войдите снова');
+        return toast((d && d.message) || 'Не получилось', 'err');
+      }
+      toast(next ? 'Администратор активирован' : 'Администратор деактивирован', 'ok');
+      applyAdminsFromResponse(d);
     }).catch(function (err) { toast('Нет связи: ' + err.message, 'err'); });
   });
 
@@ -1023,11 +1053,18 @@
       photo: photoNew || ''
     })
       .then(function (d) {
-        if (!d || !d.ok) { msg.className = 'msg show err'; msg.textContent = (d && d.message) || 'Не получилось'; return; }
+        if (!d || !d.ok) {
+          if (d && (d.error === 'AUTH' || d.error === 'AUTH_BLOCKED')) {
+            msg.className = 'msg show err';
+            msg.textContent = (d && d.message) || 'Войдите снова';
+            return;
+          }
+          msg.className = 'msg show err'; msg.textContent = (d && d.message) || 'Не получилось'; return;
+        }
         msg.className = 'msg show ok'; msg.textContent = 'Добавлен: ' + $('adm-login').value.trim().toLowerCase();
         $('adm-name').value = ''; $('adm-login').value = ''; $('adm-pin').value = ''; $('adm-spec').value = '';
         $('adm-photo').value = ''; $('adm-file').value = ''; photoNew = ''; setPreview('adm-prev', '');
-        load().catch(function () {});
+        applyAdminsFromResponse(d);     /* было load() — именно он и выкидывал владельца на вход */
       }).catch(function (err) { msg.className = 'msg show err'; msg.textContent = 'Нет связи: ' + err.message; });
   });
 
