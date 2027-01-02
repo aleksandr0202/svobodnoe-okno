@@ -2,9 +2,16 @@
    «Свободное Окно» — профиль мастера: подпись роли, услуги и цены, работы.
    Отдельный файл Apps Script: работает вместе с Code.gs (функции общие).
    Лист Admins, новые колонки: role_title, services, works (добавляются сами).
+   Работы хранятся в отдельном листе Works: id | admin_id | photo | sort | created_at.
+   Отдельный лист нужен потому, что в одной ячейке Google Таблиц не больше
+   50 000 знаков, а сжатая картинка (data:image/...;base64) — до 48 000.
    ═══════════════════════════════════════════════════════════════════════ */
 
 const PROFILE_COLS = ['role_title', 'services', 'works'];
+const SH_WORKS = 'Works';
+const H_WORKS = ['id', 'admin_id', 'photo', 'sort', 'created_at'];
+const WORKS_MAX = 8;                 /* максимум работ у мастера */
+const WORK_PHOTO_LIMIT = 48000;      /* максимум знаков в одной картинке data:image */
 
 /* Подпись под именем: «Стилист», «Топ-барбер» и т. п. Пусто → «Стилист» */
 function normRoleTitle_(v) {
@@ -35,26 +42,124 @@ function servicesArr_(v) {
   });
 }
 
-/* Работы мастера: ссылки или data:image, через перевод строки или запятую.
-   До 8 штук, каждая проверяется normPhoto_ (лимит 48000 знаков). */
-function normWorks_(v) {
-  let arr = Object.prototype.toString.call(v) === '[object Array]' ? v
-    : String(v === null || v === undefined ? '' : v).split(/[\n,]+/);
+/* ═══ Работы мастера ═══ */
+
+/* Разбивает текст или массив работ на отдельные адреса.
+   ВАЖНО: у data:image/png;base64,AAAA... внутри есть запятая — её резать нельзя!
+   Поэтому строки делим только по переводу строки, а запятая — разделитель лишь
+   для обычных ссылок (http://…). */
+function splitWorks_(v) {
+  const src = Object.prototype.toString.call(v) === '[object Array]'
+    ? v.slice()
+    : String(v === null || v === undefined ? '' : v).split('\n');
   const out = [];
-  arr.forEach(function (x) {
-    if (out.length >= 8) return;
-    const u = normPhoto_(String(x === null || x === undefined ? '' : x).trim());
+  src.forEach(function (x) {
+    const s = String(x === null || x === undefined ? '' : x).trim();
+    if (!s) return;
+    if (/^data:image\//i.test(s)) { out.push(s); return; }
+    s.split(',').forEach(function (t) { const q = t.trim(); if (q) out.push(q); });
+  });
+  return out;
+}
+
+/* Работы → МАССИВ проверенных ссылок (до 8). Не строка! */
+function normWorks_(v) {
+  const out = [];
+  splitWorks_(v).forEach(function (x) {
+    if (out.length >= WORKS_MAX) return;
+    const raw = String(x).trim();
+    /* своя проверка для data:image — свой лимит знаков, чтобы работы были легче аватарки */
+    let u = '';
+    if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw)) {
+      u = raw.length <= WORK_PHOTO_LIMIT ? raw : '';
+    } else {
+      u = normPhoto_(raw);
+    }
     if (u && out.indexOf(u) === -1) out.push(u);
   });
-  return out.join('\n');
+  return out;
 }
 
+/* Старое поле Admins.works (ссылки через перевод строки) → массив */
 function worksArr_(v) {
-  return String(v || '').split('\n').filter(Boolean).slice(0, 8);
+  return normWorks_(v);
 }
 
-/* Публичный профиль мастера (без логина, хеша и соли) */
-function profileOut_(a) {
+function worksTable_() {
+  return table_(SH_WORKS, H_WORKS);
+}
+
+/* Все работы всех мастеров: { adminId: [ссылка, ...] } — одно чтение листа */
+function worksMap_() {
+  const tmp = {};
+  let rows = [];
+  try {
+    const t = worksTable_();
+    const iA = t.header.indexOf('admin_id');
+    const iP = t.header.indexOf('photo');
+    const iS = t.header.indexOf('sort');
+    t.rows.forEach(function (r) {
+      const aid = String(r[iA] || '').trim();
+      if (!aid) return;
+      const p = normWorks_(r[iP])[0] || '';
+      if (!p) return;
+      if (!tmp[aid]) tmp[aid] = [];
+      tmp[aid].push({ p: p, s: Number(r[iS]) || 0 });
+    });
+  } catch (e) { /* листа ещё нет — работ нет */ }
+
+  const out = {};
+  Object.keys(tmp).forEach(function (aid) {
+    out[aid] = tmp[aid]
+      .sort(function (a, b) { return a.s - b.s; })
+      .map(function (x) { return x.p; })
+      .slice(0, WORKS_MAX);
+  });
+  return out;
+}
+
+/* Работы одного мастера: лист Works, а если там пусто — старая колонка Admins.works */
+function worksFor_(adminId) {
+  const id = String(adminId || '').trim();
+  if (!id) return [];
+  const m = worksMap_();
+  if (m[id] && m[id].length) return m[id];
+  const a = findAdminById_(id);
+  return a ? worksArr_(a.works) : [];
+}
+
+/* Полностью перезаписывает работы мастера (до 8). Возвращает сохранённый массив. */
+function setWorks_(adminId, list) {
+  const id = String(adminId || '').trim();
+  if (!id) return [];
+  const arr = normWorks_(list).slice(0, WORKS_MAX);
+  const t = worksTable_();
+  const iA = t.header.indexOf('admin_id');
+  const iP = t.header.indexOf('photo');
+
+  /* сначала удаляем старые строки этого мастера (снизу вверх, чтобы не сбить номера) */
+  for (let i = t.rows.length - 1; i >= 0; i--) {
+    if (String(t.rows[i][iA] || '').trim() === id) t.sh.deleteRow(i + 2);
+  }
+
+  arr.forEach(function (u, k) {
+    /* формат ячейки — текст: data:image/... не должен превратиться в число или дату */
+    if (iP >= 0) t.sh.getRange(t.sh.getLastRow() + 1, iP + 1).setNumberFormat('@');
+    appendByHeader_(t.sh, t.header, {
+      id: 'w' + Utilities.getUuid().replace(/-/g, '').slice(0, 10),
+      admin_id: id, photo: u, sort: k, created_at: new Date()
+    });
+  });
+  return arr;
+}
+
+/* Публичный профиль мастера (без логина, хеша и соли).
+   works — уже готовый массив (когда считаем список мастеров, удобно передать карту),
+   иначе читаем из листа Works. */
+function profileOut_(a, works) {
+  const w = (Object.prototype.toString.call(works) === '[object Array]')
+    ? works.slice(0, WORKS_MAX)
+    : worksFor_(a.id);
   return {
     id: a.id,
     name: a.name,
@@ -63,7 +168,7 @@ function profileOut_(a) {
     photo: a.photo || '',
     services: servicesArr_(a.services),
     services_raw: normServices_(a.services),
-    works: worksArr_(a.works)
+    works: w
   };
 }
 
@@ -107,7 +212,16 @@ function updateOwnProfile_(s, p) {
     put('photo', ph);
   }
   if (p.services !== undefined) put('services', normServices_(p.services));
-  if (p.works !== undefined) put('works', normWorks_(p.works));
+
+  /* работы — отдельный лист Works */
+  if (p.works !== undefined) {
+    const wantWorks = splitWorks_(p.works);
+    const list = normWorks_(p.works);
+    if (wantWorks.length && !list.length) {
+      return { ok: false, error: 'VALIDATION', message: 'Работы: нужны ссылки http(s) или картинки из админки (до 8 штук)' };
+    }
+    setWorks_(id, list);
+  }
 
   /* логин: формат и уникальность; смена — только при отличии от текущего */
   if (p.login !== undefined) {
@@ -147,5 +261,10 @@ function updateOwnProfile_(s, p) {
 
   audit_(s.adminId, id === s.adminId ? 'updateOwnProfile' : 'updateAdmin', id, pinChanged ? 'pin' : '');
   const fresh = findAdminById_(id);
-  return { ok: true, id: id, profile: profileOut_(fresh), admins: adminsOut_(), token: newToken };
+  return {
+    ok: true, id: id,
+    profile: profileOut_(fresh, worksFor_(id)),
+    admins: adminsOut_(),
+    token: newToken
+  };
 }
