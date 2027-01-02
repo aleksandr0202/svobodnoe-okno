@@ -56,8 +56,7 @@
     return PHOTO_POOL[hashStr(key) % PHOTO_POOL.length];
   }
 
-  /* Фото мастера: своё (photo из таблицы/config), иначе — из пула по хешу.
-     Пустая строка — покажем букву. */
+  /* Фото мастера: своё (photo из таблицы/config), иначе — из пула по хешу. */
   function photoFor(m, i) {
     var own = String((m && m.photo) || PHOTOS[m && m.id] || '').trim();
     if (own) return own;
@@ -79,6 +78,21 @@
       return '<img src="' + esc(photo) + '" alt="" loading="lazy" onerror="window.__avaFail(this,\'' + esc(letter) + '\')">';
     }
     return esc(letter);
+  }
+
+  /* ── профиль для модального окна (master-profile.js читает __SO_PROFILES) ── */
+  function indexProfiles() {
+    var map = {};
+    (masters || []).forEach(function (m) {
+      map[m.id] = {
+        role_title: m.role_title || 'Стилист',
+        specialty: m.specialty || '',
+        services: m.services || [],
+        works: m.works || [],
+        photo: m.photo || ''
+      };
+    });
+    window.__SO_PROFILES = map;
   }
 
   /* ── транспорт: fetch, при ошибке — JSONP ── */
@@ -128,7 +142,6 @@
   }
 
   function applySettings() {
-    /* заголовок: textContent + data-text (для 3D-псевдоэлемента) */
     [['hero-line1', 'hero_line1'], ['hero-line2', 'hero_line2']].forEach(function (p) {
       var el = $(p[0]), v = SETTINGS[p[1]];
       if (!el || !v) return;
@@ -168,7 +181,7 @@
     var box = $('price-cols');
     if (!box) return;
     var text = String(SETTINGS.prices_text || '').trim();
-    if (!text) return;                       // нет настроек — оставляем статическую вёрстку
+    if (!text) return;
 
     var groups = [], index = {};
     text.split(/\r?\n/).forEach(function (line) {
@@ -236,12 +249,13 @@
         ? '<img src="' + esc(photo) + '" alt="' + esc(m.name) + '" loading="lazy" onerror="window.__avaFail(this,\'' + letter + '\')">'
         : letter;
       var spec = String(m.specialty || m.spec || 'Стрижки · укладка · уход');
+      var role = String(m.role_title || 'Стилист');
       return '<article class="tm-card reveal in">' +
         '<div class="tm-top">' +
           '<div class="tm-photo">' + pic + '</div>' +
           '<div class="tm-info">' +
             '<b class="tm-name">' + esc(m.name || 'Стилист') + '</b>' +
-            '<span class="tm-role">Стилист</span>' +
+            '<span class="tm-role">' + esc(role) + '</span>' +
             '<span class="tm-spec">' + esc(spec) + '</span>' +
           '</div>' +
         '</div>' +
@@ -249,6 +263,7 @@
         '<button type="button" class="btn btn-primary tm-book" data-id="' + esc(m.id) + '">Записаться</button>' +
       '</article>';
     }).join('');
+    indexProfiles();
   }
 
   function pickMaster(id, byLogin) {
@@ -310,6 +325,7 @@
     return apiGet({ action: 'publicMasters' }).then(function (d) {
       if (!d || !d.ok) throw new Error((d && d.message) || 'список мастеров недоступен');
       masters = d.masters || [];
+      indexProfiles();
       renderMasterList();
       renderMasterButton();
       renderTopMasters();
@@ -324,11 +340,15 @@
       if (!d || !d.ok) throw new Error((d && d.message) || 'расписание недоступно');
       state.masterId = d.admin.id;
       state.masterName = d.admin.name;
-      /* фото и специализация могли поменяться — подтягиваем в список мастеров */
+      /* фото, подпись, услуги и работы могли поменяться — подтягиваем в список мастеров */
       var hit = masters.filter(function (x) { return x.id === d.admin.id; })[0];
       if (hit) {
         if (d.admin.photo) hit.photo = d.admin.photo;
         if (d.admin.specialty) hit.specialty = d.admin.specialty;
+        if (d.admin.role_title) hit.role_title = d.admin.role_title;
+        if (d.admin.services) hit.services = d.admin.services;
+        if (d.admin.works) hit.works = d.admin.works;
+        indexProfiles();
       }
       schedule = {};
       (d.exceptions || []).forEach(function (x) { schedule[x.date] = { on: !!x.on, slots: normSlots(x.slots) }; });
@@ -492,7 +512,6 @@
       if (!m) return;
       var hit = (list || []).filter(function (x) { return String(x.id) === m || String(x.name).toLowerCase() === m.toLowerCase(); })[0];
       if (hit) return pickMaster(hit.id);
-      /* ?m=<login> — ищем по логину через publicSchedule */
       return loadSchedule(m, true).then(function () {
         renderMasterButton();
         renderMasterList();
