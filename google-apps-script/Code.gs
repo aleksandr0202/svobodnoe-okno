@@ -1,18 +1,20 @@
 /**
  * «Свободное Окно» — онлайн-запись в парикмахерскую. Мультиадмин.
  *
- * Роли: owner — видит всех, управляет админами; admin — только свои брони и свой график.
+ * Роли: owner — видит всех, управляет админами и настройками сайта; admin — только свои брони и свой график.
+ * Владелец НЕ является мастером: в publicMasters/publicSchedule он не участвует.
  * Вход: логин + PIN (в таблице только SHA-256(PIN + соль), соль у каждого своя).
  * Сессии: лист Sessions, токен живёт 8 часов.
  * Все данные фильтруются на сервере по admin_id из сессии — клиентской фильтрации недостаточно.
  *
  * Действия (action):
- *   без токена: ping, publicMasters, publicSchedule, publicBook, login, logout,
+ *   без токена: ping, publicMasters, publicSchedule, publicBook, publicSettings, login, logout,
  *               lookup, cancelByClient, rescheduleByClient (по коду + телефону)
- *   с токеном:  admin, saveExceptions, cancelBooking, restoreBooking, addAdmin, updateAdmin
+ *   с токеном:  admin, saveExceptions, cancelBooking, restoreBooking, addAdmin, updateAdmin,
+ *               createBooking, deleteAdmin, getSettings, saveSettings
  *
  * Фото и специализация мастера: колонки photo и specialty листа Admins.
- * photo — ссылка http(s) или data:image/...;base64 (сжатая картинка из админки).
+ * Настройки сайта: лист Settings (key/value), см. DEFAULT_SETTINGS_.
  */
 
 /* ═══════════════════ НАСТРОЙКИ ═══════════════════ */
@@ -33,17 +35,53 @@ const SH_SESSIONS = 'Sessions';
 const SH_BOOKINGS = 'Bookings';
 const SH_EXCEPTIONS = 'Exceptions';
 const SH_AUDIT = 'Audit';
+const SH_SETTINGS = 'Settings';
 
 const H_ADMINS = ['id', 'login', 'pin_hash', 'salt', 'name', 'role', 'active', 'created_at', 'photo', 'specialty'];
 const H_SESSIONS = ['token', 'admin_id', 'expires_at', 'created_at'];
 const H_BOOKINGS = ['id', 'admin_id', 'date', 'time', 'name', 'contact', 'comment', 'status', 'created_at'];
 const H_EXCEPTIONS = ['admin_id', 'date', 'on', 'slots', 'note'];
 const H_AUDIT = ['ts', 'admin_id', 'action', 'target', 'meta'];
+const H_SETTINGS = ['key', 'value'];
 
 const STATUS_NEW = 'new';
 const STATUS_CANCELLED = 'cancelled';
 const ROLE_OWNER = 'owner';
 const ROLE_ADMIN = 'admin';
+
+/* Настройки сайта по умолчанию — владелец меняет их в админке (вкладка «Настройки сайта») */
+const DEFAULT_SETTINGS_ = {
+  hero_line1: 'Звонить не надо',
+  hero_line2: 'надо красиво выглядеть',
+  hero_lead: 'Выберите мастера, день и свободное окошко прямо на сайте. Подтверждение придёт сразу, а напоминание — накануне визита.',
+  hero_badge: 'Онлайн-запись открыта',
+  promo_title: 'Скидка 20%',
+  promo_sub: 'на первое посещение',
+  promo_time: '9:00',
+  promo_time_label: 'свободно',
+  stat1_num: '6',
+  stat1_label: 'мастеров в команде',
+  stat2_num: '1 200+',
+  stat2_label: 'записей за месяц',
+  stat3_num: '7:00–21:00',
+  stat3_label: 'ежедневно',
+  phone: '+7 900 123-45-67',
+  address: 'г. Москва, ул. Примерная, д. 10, 1 этаж',
+  work_hours: '7:00–21:00',
+  prices_title: 'Прайс-лист',
+  prices_sub: 'Цены финальные — без скрытых доплат.',
+  prices_text: [
+    'Стрижки | Женская стрижка | 60 мин | 1 500 ₽',
+    'Стрижки | Мужская стрижка | 45 мин | 800 ₽',
+    'Стрижки | Детская стрижка (до 12 лет) | 30 мин | 600 ₽',
+    'Стрижки | Оформление бороды | 30 мин | 600 ₽',
+    'Окрашивание и уход | Окрашивание в один тон | 120 мин | 3 500 ₽',
+    'Окрашивание и уход | Мелирование / аэртейч | 180 мин | от 4 500 ₽',
+    'Окрашивание и уход | Укладка / сушка | 40 мин | 1 000 ₽',
+    'Окрашивание и уход | Уход для волос | 30 мин | от 1 200 ₽'
+  ].join('\n'),
+  default_slots: '09:00, 10:00, 10:45, 11:30, 12:15, 13:00, 14:00, 14:45, 15:30, 16:15, 17:00, 18:00, 18:45, 19:30, 20:15'
+};
 
 /* ═══════════════════ УТИЛИТЫ ═══════════════════ */
 function nowIso_() {
@@ -208,11 +246,13 @@ function ensureSchema_() {
   sheet_(SH_BOOKINGS, H_BOOKINGS);
   sheet_(SH_EXCEPTIONS, H_EXCEPTIONS);
   sheet_(SH_AUDIT, H_AUDIT);
+  sheet_(SH_SETTINGS, H_SETTINGS);
   /* в старых таблицах могли быть колонки master/service/price — они просто игнорируются */
   ensureColumns_(sheet_(SH_BOOKINGS, H_BOOKINGS), ['admin_id', 'telegram', 'tgchat', 'reminded']);
   ensureColumns_(sheet_(SH_EXCEPTIONS, H_EXCEPTIONS), ['admin_id']);
   /* фото и специализация мастера — новые колонки листа Admins */
   ensureColumns_(sheet_(SH_ADMINS, H_ADMINS), ['photo', 'specialty']);
+  ensureColumns_(sheet_(SH_SETTINGS, H_SETTINGS), ['key', 'value']);
 }
 
 function setupOwnerWithPin(pin) {
@@ -275,6 +315,31 @@ function migrate() {
   }
   Logger.log('migrate: bookings=' + n1 + ', exceptions=' + n2 + ', owner=' + owner.id);
   return { ok: true, bookings: n1, exceptions: n2, owner: owner.id };
+}
+
+/* Удаляет записи и исключения, привязанные к аккаунту владельца (он не мастер) */
+function cleanOwnerData() {
+  ensureSchema_();
+  const owners = readAdmins_().filter(function (a) { return a.role === ROLE_OWNER; })
+    .map(function (a) { return a.id; });
+  if (!owners.length) return { ok: false, message: 'Владелец не найден' };
+
+  const tb = table_(SH_BOOKINGS, H_BOOKINGS);
+  const iAdm = tb.header.indexOf('admin_id');
+  let db = 0;
+  for (let i = tb.rows.length - 1; i >= 0; i--) {
+    if (owners.indexOf(String(tb.rows[i][iAdm] || '').trim()) >= 0) { tb.sh.deleteRow(i + 2); db++; }
+  }
+
+  const te = table_(SH_EXCEPTIONS, H_EXCEPTIONS);
+  const iAdmE = te.header.indexOf('admin_id');
+  let de = 0;
+  for (let i = te.rows.length - 1; i >= 0; i--) {
+    if (owners.indexOf(String(te.rows[i][iAdmE] || '').trim()) >= 0) { te.sh.deleteRow(i + 2); de++; }
+  }
+
+  Logger.log('cleanOwnerData: bookings=' + db + ', exceptions=' + de);
+  return { ok: true, bookingsDeleted: db, exceptionsDeleted: de };
 }
 
 /* ═══════════════════ АДМИНЫ ═══════════════════ */
@@ -434,10 +499,49 @@ function logout_(p) {
   return { ok: true };
 }
 
+/* ═══════════════════ НАСТРОЙКИ САЙТА ═══════════════════ */
+function readSettings_() {
+  const out = {};
+  Object.keys(DEFAULT_SETTINGS_).forEach(function (k) { out[k] = DEFAULT_SETTINGS_[k]; });
+  const t = table_(SH_SETTINGS, H_SETTINGS);
+  t.rows.forEach(function (r) {
+    const o = obj_(t.header, r);
+    const k = String(o.key || '').trim();
+    if (!k || !(k in DEFAULT_SETTINGS_)) return;   // лишние ключи из таблицы игнорируем
+    out[k] = String(o.value === null || o.value === undefined ? '' : o.value);
+  });
+  return out;
+}
+
+function saveSettings_(s, p) {
+  if (s.role !== ROLE_OWNER) return { ok: false, error: 'FORBIDDEN', message: 'Только владелец может менять настройки сайта' };
+  const src = (p.settings && typeof p.settings === 'object') ? p.settings : {};
+  const cur = readSettings_();
+  const t = table_(SH_SETTINGS, H_SETTINGS);
+  const keys = Object.keys(DEFAULT_SETTINGS_);
+  const rows = keys.map(function (k) {
+    const v = src[k] === undefined ? cur[k] : src[k];
+    return [k, String(v === null || v === undefined ? '' : v).slice(0, 4000)];
+  });
+  const sh = t.sh;
+  const last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, H_SETTINGS.length).clearContent();
+  sh.getRange(2, 1, rows.length, H_SETTINGS.length).setValues(rows);
+  /* колонка value — текст: многострочный прайс и ведущие нули не ломаются */
+  sh.getRange(2, 2, rows.length, 1).setNumberFormat('@');
+  audit_(s.adminId, 'saveSettings', '', keys.length + ' keys');
+  return { ok: true, settings: readSettings_() };
+}
+
+/* Публичный ответ: секретов в настройках нет */
+function publicSettings_() {
+  return { ok: true, settings: readSettings_() };
+}
+
 /* ═══════════════════ ПУБЛИЧНЫЕ ═══════════════════ */
 function publicMasters_() {
   const list = readAdmins_()
-    .filter(function (a) { return a.active; })
+    .filter(function (a) { return a.active && a.role === ROLE_ADMIN; })   // owner на сайте не показывается
     .map(function (a) { return { id: a.id, name: a.name, photo: a.photo || '', specialty: a.specialty || '' }; });
   return { ok: true, masters: list };
 }
@@ -532,7 +636,8 @@ function publicSchedule_(p) {
   const key = String(p.admin_id || p.login || p.m || '').trim();
   if (!key) return { ok: false, error: 'NO_ADMIN', message: 'Не выбран мастер' };
   const a = findAdminById_(key) || findAdminByLogin_(key);
-  if (!a || !a.active) return { ok: false, error: 'NO_ADMIN', message: 'Мастер не найден или недоступен' };
+  /* владелец не мастер: расписание по нему не отдаётся */
+  if (!a || !a.active || a.role !== ROLE_ADMIN) return { ok: false, error: 'NO_ADMIN', message: 'Мастер не найден или недоступен' };
   const today = todayStr_();
   const exc = readExceptions_().filter(function (e) { return e.admin_id === a.id && e.date >= today; });
   const busy = readBookings_()
@@ -565,7 +670,7 @@ function publicBook_(p) {
   if (date < todayStr_()) return { ok: false, error: 'DATE_PAST', message: 'Эта дата уже прошла' };
 
   const a = findAdminById_(adminId);
-  if (!a || !a.active) return { ok: false, error: 'NO_ADMIN', message: 'Мастер недоступен' };
+  if (!a || !a.active || a.role !== ROLE_ADMIN) return { ok: false, error: 'NO_ADMIN', message: 'Мастер недоступен' };
 
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) return { ok: false, error: 'BUSY', message: 'Сервер занят, попробуйте ещё раз через несколько секунд' };
@@ -652,6 +757,11 @@ function clientReschedule_(p) {
   }
   if (date === b.date && time === b.time) return { ok: true, unchanged: true, booking: b };
 
+  const master = findAdminById_(b.admin_id);
+  if (!master || !master.active || master.role !== ROLE_ADMIN) {
+    return { ok: false, error: 'NO_ADMIN', message: 'Мастер больше не принимает — позвоните нам' };
+  }
+
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) return { ok: false, error: 'BUSY', message: 'Сервер занят, попробуйте ещё раз' };
   try {
@@ -663,10 +773,12 @@ function clientReschedule_(p) {
     }
     const t = table_(SH_BOOKINGS, H_BOOKINGS);
     const iId = t.header.indexOf('id'), iD = t.header.indexOf('date'), iT = t.header.indexOf('time');
+    const iRem = t.header.indexOf('reminded');
     for (let i = 0; i < t.rows.length; i++) {
       if (String(t.rows[i][iId] || '').trim() === b.id) {
         t.sh.getRange(i + 2, iD + 1).setValue(date);
         t.sh.getRange(i + 2, iT + 1).setValue(time);
+        if (iRem >= 0) t.sh.getRange(i + 2, iRem + 1).setValue('');
         audit_(b.admin_id, 'clientReschedule', b.id, b.date + ' ' + b.time + ' -> ' + date + ' ' + time);
         return { ok: true, booking: { id: b.id, date: date, time: time, status: b.status } };
       }
@@ -680,15 +792,20 @@ function handleAdmin_(s, p) {
   const allB = readBookings_();
   const allE = readExceptions_();
   const allA = readAdmins_();
-  let bookings, exceptions, adminsOut = null;
+  const st = readSettings_();
+  const defSlots = parseSlots_(st.default_slots);
+
+  let bookings, exceptions, adminsOut = null, settingsOut = null;
 
   if (s.role === ROLE_OWNER) {
-    const want = String(p.admin_id || '').trim();
-    bookings = want ? allB.filter(function (b) { return b.admin_id === want; }) : allB;
-    exceptions = want ? allE.filter(function (e) { return e.admin_id === want; }) : allE;
+    /* Владелец всегда получает ВСЁ: фильтрация по выбранному мастеру — на фронтенде */
+    bookings = allB;
+    exceptions = allE;
     adminsOut = allA.map(function (a) {
-      return { id: a.id, name: a.name, role: a.role, login: a.login, active: a.active, photo: a.photo || '', specialty: a.specialty || '' };
+      return { id: a.id, name: a.name, role: a.role, login: a.login, active: a.active,
+               photo: a.photo || '', specialty: a.specialty || '' };
     });
+    settingsOut = st;
   } else {
     bookings = allB.filter(function (b) { return b.admin_id === s.adminId; });
     exceptions = allE.filter(function (e) { return e.admin_id === s.adminId; });
@@ -698,8 +815,10 @@ function handleAdmin_(s, p) {
     ok: true,
     me: { id: s.adminId, name: s.admin.name, role: s.role },
     admins: adminsOut,
+    settings: settingsOut,
     bookings: bookings,
     exceptions: exceptions,
+    defaultSlots: defSlots,
     daysAhead: SETTINGS.DAYS_AHEAD,
     timezone: SETTINGS.TIMEZONE,
     time: nowIso_()
@@ -718,8 +837,15 @@ function saveExceptions_(s, p) {
   if (mode !== 'open' && mode !== 'closed' && mode !== 'clear') return { ok: false, error: 'VALIDATION', message: 'Неизвестный режим' };
   if (mode === 'open' && !slots.length) return { ok: false, error: 'VALIDATION', message: 'Впишите время, например 10:00, 11:30' };
 
-  /* ВАЖНО: admin_id всегда берётся из сессии, из payload игнорируется */
-  const adminId = s.adminId;
+  /* Целевой админ: owner обязан указать admin_id (активный ROLE_ADMIN), admin — всегда сам */
+  let adminId = s.adminId;
+  if (s.role === ROLE_OWNER) {
+    adminId = String(p.admin_id || '').trim();
+    const target = adminId ? findAdminById_(adminId) : null;
+    if (!target || target.role !== ROLE_ADMIN || !target.active) {
+      return { ok: false, error: 'VALIDATION', message: 'Выберите мастера' };
+    }
+  }
 
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) return { ok: false, error: 'BUSY', message: 'Сервер занят, попробуйте ещё раз' };
@@ -733,17 +859,64 @@ function saveExceptions_(s, p) {
       });
     }
     writeExceptions_(keep);
-    audit_(adminId, 'saveExceptions', adminId, mode + ' ' + from + '..' + to);
+    audit_(s.adminId, 'saveExceptions', adminId, mode + ' ' + from + '..' + to);
 
     const all2 = readExceptions_();
-    let excOut;
-    if (s.role === ROLE_OWNER) {
-      const want = String(p.admin_id || '').trim();
-      excOut = want ? all2.filter(function (e) { return e.admin_id === want; }) : all2;
-    } else {
-      excOut = all2.filter(function (e) { return e.admin_id === adminId; });
-    }
+    const excOut = (s.role === ROLE_OWNER) ? all2 : all2.filter(function (e) { return e.admin_id === adminId; });
     return { ok: true, exceptions: excOut, time: nowIso_() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* Ручное добавление записи администратором (или владельцем за выбранного мастера) */
+function createBooking_(s, p) {
+  let targetId;
+  if (s.role === ROLE_OWNER) {
+    targetId = String(p.admin_id || '').trim();
+    const target = targetId ? findAdminById_(targetId) : null;
+    if (!target || target.role !== ROLE_ADMIN || !target.active) {
+      return { ok: false, error: 'VALIDATION', message: 'Выберите мастера' };
+    }
+  } else {
+    targetId = s.adminId;
+  }
+
+  const date = String(p.date || '').trim();
+  const time = String(p.time || '').trim();
+  const name = clean_(p.name).slice(0, 80);
+  const contact = clean_(p.contact).slice(0, 60);
+  const comment = clean_(p.comment).slice(0, 300);
+
+  if (!isValidDateStr_(date)) return { ok: false, error: 'VALIDATION', message: 'Некорректная дата' };
+  if (date < todayStr_()) return { ok: false, error: 'DATE_PAST', message: 'Эта дата уже прошла' };
+  if (!/^\d{2}:\d{2}$/.test(time)) return { ok: false, error: 'VALIDATION', message: 'Время в формате ЧЧ:ММ' };
+  if (name.length < 2) return { ok: false, error: 'VALIDATION', message: 'Укажите имя клиента' };
+  if (!/^\d{10,15}$/.test(contact.replace(/\D/g, ''))) return { ok: false, error: 'VALIDATION', message: 'Укажите телефон' };
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) return { ok: false, error: 'BUSY', message: 'Сервер занят, попробуйте ещё раз' };
+  try {
+    const day = schedFor_(targetId, date, readExceptions_());
+    if (!day.on || !day.slots.length) return { ok: false, error: 'DAY_CLOSED', message: 'В этот день мастер не принимает' };
+    if (day.slots.indexOf(time) === -1) return { ok: false, error: 'TIME_CLOSED', message: 'На это время запись не ведётся' };
+
+    const rows = readBookings_();
+    if (rows.some(function (b) {
+      return b.status !== STATUS_CANCELLED && b.admin_id === targetId && b.date === date && b.time === time;
+    })) {
+      return { ok: false, error: 'SLOT_BUSY', message: 'Окошко уже занято' };
+    }
+
+    const id = 'B-' + Utilities.formatDate(new Date(), SETTINGS.TIMEZONE, 'yyMMdd') + '-' +
+               time.replace(':', '') + '-' + Math.floor(1000 + Math.random() * 9000);
+    const tb = table_(SH_BOOKINGS, H_BOOKINGS);
+    const booking = { id: id, admin_id: targetId, date: date, time: time, name: name,
+                      contact: contact, comment: comment, status: STATUS_NEW, created_at: new Date() };
+    appendByHeader_(tb.sh, tb.header, booking);
+    audit_(s.adminId, 'createBooking', id, targetId);
+    return { ok: true, booking: { id: id, admin_id: targetId, date: date, time: time,
+                                  name: name, contact: contact, comment: comment, status: STATUS_NEW } };
   } finally {
     lock.releaseLock();
   }
@@ -839,6 +1012,9 @@ function updateAdmin_(s, p) {
   if (cur.role === ROLE_OWNER && cur.id !== s.adminId) {
     return { ok: false, error: 'FORBIDDEN', message: 'Владельца не может менять другой администратор' };
   }
+  if (cur.role === ROLE_OWNER && p.active !== undefined && !p.active) {
+    return { ok: false, error: 'FORBIDDEN', message: 'Нельзя деактивировать владельца' };
+  }
 
   let pinChanged = false;
   if (p.name !== undefined) t.sh.getRange(rowNum, hdr.indexOf('name') + 1).setValue(clean_(p.name).slice(0, 60));
@@ -881,6 +1057,37 @@ function updateAdmin_(s, p) {
   return { ok: true, id: id, sessionsKilled: killed };
 }
 
+function deleteAdmin_(s, p) {
+  if (s.role !== ROLE_OWNER) return { ok: false, error: 'FORBIDDEN', message: 'Только владелец может удалять администраторов' };
+  const id = String(p.id || '').trim();
+  if (!id) return { ok: false, error: 'VALIDATION', message: 'Не указан администратор' };
+
+  const t = adminsTable_();
+  const iId = t.header.indexOf('id');
+  let rowNum = -1, cur = null;
+  for (let i = 0; i < t.rows.length; i++) {
+    if (String(t.rows[i][iId] || '').trim() === id) { rowNum = i + 2; cur = adminFromRow_(t.header, t.rows[i]); break; }
+  }
+  if (rowNum < 0) return { ok: false, error: 'NOT_FOUND', message: 'Администратор не найден' };
+  if (cur.role === ROLE_OWNER) return { ok: false, error: 'FORBIDDEN', message: 'Нельзя удалить владельца' };
+
+  const future = readBookings_().filter(function (b) {
+    return b.admin_id === id && b.status !== STATUS_CANCELLED && b.date >= todayStr_();
+  }).length;
+
+  t.sh.deleteRow(rowNum);
+  deleteSessionsForAdmin_(id);
+
+  /* Исключения этого мастера убираем, записи в Bookings — оставляем (история и аналитика) */
+  const all = readExceptions_();
+  const keep = all.filter(function (e) { return e.admin_id !== id; });
+  const removed = all.length - keep.length;
+  writeExceptions_(keep);
+
+  audit_(s.adminId, 'deleteAdmin', id, cur.login || '');
+  return { ok: true, futureBookings: future, removedExceptions: removed };
+}
+
 /* ═══════════════════ АУДИТ И УВЕДОМЛЕНИЕ ═══════════════════ */
 function audit_(adminId, action, target, meta) {
   try {
@@ -919,6 +1126,7 @@ function handle(payload) {
     if (action === 'publicMasters') return publicMasters_();
     if (action === 'publicSchedule') return publicSchedule_(p);
     if (action === 'publicBook') return publicBook_(p);
+    if (action === 'publicSettings') return publicSettings_();
     if (action === 'login') return login_(p);
     if (action === 'logout') return logout_(p);
     if (action === 'lookup') return clientFind_(p);
@@ -935,6 +1143,13 @@ function handle(payload) {
     if (action === 'restoreBooking') return handleBookingStatus_(s, p, STATUS_NEW);
     if (action === 'addAdmin') return addAdmin_(s, p);
     if (action === 'updateAdmin') return updateAdmin_(s, p);
+    if (action === 'createBooking') return createBooking_(s, p);
+    if (action === 'deleteAdmin') return deleteAdmin_(s, p);
+    if (action === 'getSettings') {
+      if (s.role !== ROLE_OWNER) return { ok: false, error: 'FORBIDDEN', message: 'Только владелец' };
+      return { ok: true, settings: readSettings_() };
+    }
+    if (action === 'saveSettings') return saveSettings_(s, p);
 
     return { ok: false, error: 'UNKNOWN_ACTION' };
   } catch (err) {
@@ -980,4 +1195,6 @@ function testSetup() {
   Logger.log('Исключений: ' + e.length + ', без admin_id: ' + e.filter(function (x) { return !x.admin_id; }).length);
   const s = sessionsTable_();
   Logger.log('Сессий: ' + Math.max(0, s.rows.length));
+  const st = readSettings_();
+  Logger.log('Настроек: ' + Object.keys(st).length + ' (default_slots=' + st.default_slots.slice(0, 40) + '…)');
 }
